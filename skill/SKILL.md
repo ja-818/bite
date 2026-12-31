@@ -131,7 +131,7 @@ Prefer names that stay: `data-testid`, `aria-label`, `role`, tags and ids, over 
 - **Dark mode**: it's in every site already, as the edit `dark`, and follows their computer. In `~/bite/settings.json`: `"theme"` is `system` (until they change it), `dark` or `light`; `"style"` is `ink`, `midnight`, `coffee`, `blood` or `contrast`; `"off"` lists sites to leave alone, such as `["example.com"]`. Then `bite build`. They can also right-click the icon.
 - **Turn it off**: a click on the icon turns everything off for that site. Another click, or the small icon in the corner, turns it on again.
 - **Which edits they have, or taking one out**: `bite list`, `bite remove NAME`.
-- **A backup, or their own repo**: `bite repo` makes a private one on their GitHub, once. After that every `bite build` saves there.
+- **A backup, or their own repo**: `bite repo` makes a private one on their GitHub, called `my-bites`, with their edits and settings and nothing else, once. After that every `bite build` saves there.
 - **The newest Bite**: `bite update`. **Taking it out**: `bite uninstall`.
 - **Nothing changed**: a red icon with two fangs next to the address bar (maybe under the puzzle piece) means the extension is in, and a gray one that it's off for that site. Without it, they still have to do the three clicks: `~/.bite/start.html` shows them. If they turned on a new edit, they have to press "Turn on". It's in a small window under the Bite icon, and a click on the icon brings it back.
 - **"It finds nothing on this page"**: a card says so when `watch` matches nothing. Your selector is wrong, or it's another kind of page. "Save this page" gives you the real one.

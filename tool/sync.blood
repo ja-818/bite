@@ -95,12 +95,18 @@ pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sy
                   - They make an empty private repo here, and give you its address:
                       https://github.com/new?name=$name&visibility=private
                     Then run: bite repo ADDRESS
-                  - Or you install gh (https://cli.github.com), they run `gh auth login`, and you run: bite repo
+                  - Or you install gh (https://cli.github.com), they run `gh auth login -h github.com -p https -w`, and you run: bite repo
                 """)
             return false
         }
         if !did(run(root, "gh", ["auth", "status"])?) {
-            say("They have to log in to GitHub first, and only they can. Ask them to run this in a terminal, and then run `bite repo` again:\n\n    gh auth login")
+            say("""
+                They have to log in to GitHub first, and only they can. Ask them to run this in a terminal. It shows a short code, and opens their browser to type it in:
+
+                    gh auth login -h github.com -p https -w
+
+                Then run `bite repo` again. Without an account they can make one at https://github.com/signup, or skip this: everything else works without it.
+                """)
             return false
         }
         // So git can use the same login, only in this folder.
