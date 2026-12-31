@@ -21,15 +21,15 @@ case "$(uname -s) $(uname -m)" in
   "Linux x86_64" | "Linux aarch64" | "Darwin arm64" | "Darwin x86_64") ;;
   *) echo "OpenExtension works on Linux and Macs for now, not on $(uname -sm)." >&2; exit 1 ;;
 esac
-# Until 0.2 this was called Bite. Its folders move here, with the edits, and the browser still finds them at the old place.
+# Until 0.2 this was called Bite. The folder of edits stays where it is, and only gets its new name as a link:
+# to Chrome, an extension is the place it was loaded from, and it turns off one that moved.
 if [ -d "$HOME/.bite" ] && [ ! -e "$home" ]; then
   mv "$HOME/.bite" "$home"
   rm -rf "$home/bin/bite" "$HOME/.local/bin/bite" "$HOME/.claude/skills/bite" "$HOME/.agents/skills/bite"
 fi
 if [ -f "$HOME/bite/.bite" ] && [ ! -e "$mine" ]; then
-  mv "$HOME/bite" "$mine"
-  mv "$mine/.bite" "$mine/.openextension"
-  ln -s "$mine" "$HOME/bite"
+  mv "$HOME/bite/.bite" "$HOME/bite/.openextension"
+  ln -s "$HOME/bite" "$mine"
 fi
 
 for need in curl tar git; do has "$need" || { echo "OpenExtension needs $need. Install it first." >&2; exit 1; }; done

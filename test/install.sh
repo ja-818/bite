@@ -92,7 +92,8 @@ cp -R "$dir/desk/openextension/." "$old/bite/"; mv "$old/bite/.openextension" "$
 touch "$old/.bite/bin/bite" "$old/.claude/skills/bite/SKILL.md"; ln -s "$old/.bite/bin/bite" "$old/.local/bin/bite"
 on old "curl -fsSL $from/install.sh | sh" >/dev/null
 says "up to date" old; is old/openextension/edits/only_blood/edit.blood; gone old/.bite; gone old/.local/bin/bite; gone old/.claude/skills/bite
-is old/bite/built/manifest.json # Where their browser still looks for it.
+is old/bite/built/manifest.json
+[ ! -L "$old/bite" ] || { echo "FAILED: the folder moved, and Chrome turns off an extension that moves"; exit 1; }
 on old "$openextension list"
 says "Blood, and only Blood" old
 ready old # It still writes there in the background, and all of this is deleted now.
