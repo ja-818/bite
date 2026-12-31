@@ -1,0 +1,4 @@
+# From blood-web, untouched.
+player/blood-core.js linguist-vendored
+site/tap.js linguist-vendored
+package-lock.json linguist-generated
