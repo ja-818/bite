@@ -220,8 +220,8 @@
         if (hit || Date.now() >= end || signal.aborted) return hit;
       }
     };
-    const fill = async (el, text) => {
-      el.focus();
+    const fill = async (el, text, preventScroll = false) => {
+      el.focus({ preventScroll });
       if (!el.isContentEditable) {
         el.value = text;
         el.dispatchEvent(new Event("input", { bubbles: true }));
@@ -249,13 +249,20 @@
       to.setAttribute("data-bite-at", "");
       scrollBy({ top: top(to) - line, behavior: "instant" });
     };
-    const act = async ([what, ...args], patient) => {
+    /** From a timer, the person may be typing somewhere else: they get their place back. */
+    const fillQuietly = async (el, text) => {
+      const before = document.activeElement;
+      await fill(el, text, true);
+      if (before === el || document.activeElement === before) return;
+      if (before && before !== document.body) before.focus({ preventScroll: true }); else el.blur();
+    };
+    const act = async ([what, ...args], patient, timer) => {
       switch (what) {
         case "click": may("click", args[1]); return (await find(...args, patient))?.click();
         case "write": {
           may("write", args[1]);
           const el = await find(args[0], args[1], patient);
-          return el && fill(el, args[2]);
+          return el && (timer ? fillQuietly : fill)(el, args[2]);
         }
         case "open": {
           const url = new URL(args[0], location.href).href;
@@ -275,7 +282,7 @@
       const items = !el ? [] : [[item?.id ?? 0, slim(el)]];
       const acts = await call(what, name, items);
       // `look` says how items look. From here that would only last until the next look.
-      for (const each of acts) if (!["hide", "mark", "button"].includes(each[0])) await act(each, true);
+      for (const each of acts) if (!["hide", "mark", "button"].includes(each[0])) await act(each, true, what === "tick");
     });
 
     const makeButton = (el, name, label, at) => {

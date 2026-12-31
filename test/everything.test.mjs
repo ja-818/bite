@@ -31,7 +31,7 @@ test("keys move around, act on the item they're at, and leave typing alone", asy
   await page.keyboard.type("jo");
   assert.match(await page.evaluate(() => document.querySelector("input").value), /jo|tick/);
   assert.equal(page.url(), LIST);
-  await page.evaluate(() => document.querySelector("input").remove()); // Or the timer goes back to it before the next key.
+  await page.evaluate(() => document.activeElement.blur());
   await page.evaluate(() => document.querySelector("[data-bite-at]").scrollIntoView());
   await page.keyboard.press("o");
   await page.waitForURL("https://every.example/item/n3");
@@ -43,6 +43,9 @@ test("remembers, runs on a timer, and clicks each thing once", async (t) => {
   await page.locator("li", { hasText: "n4" }).locator("bite-button[name=hot] button").click();
   await until(() => page.evaluate(() => document.querySelector("[data-mark~=hot] b")?.textContent === "n4"), "the mark");
   await until(() => page.evaluate(() => document.querySelector("input").value === "tick"), "a tick");
+  await page.evaluate(() => { document.activeElement.blur(); document.querySelector("input").value = ""; });
+  await until(() => page.evaluate(() => document.querySelector("input").value === "tick"), "another tick");
+  assert.equal(await page.evaluate(() => document.activeElement.localName), "body", "the timer took the keyboard");
   await page.reload();
   await until(() => page.evaluate(() => document.querySelector("[data-mark~=hot] b")?.textContent === "n4"), "the mark after loading again");
   assert.equal(await page.evaluate(() => window.more), 1);
