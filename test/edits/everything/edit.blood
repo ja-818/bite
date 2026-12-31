@@ -1,0 +1,26 @@
+/// Uses what the other tests don't.
+namespace everything
+
+pub fn look(item: edit.Item) needs { edit.Look, edit.Click, edit.Keep } {
+    if item.has("button.more") { edit.Click.on(item, "button.more") }
+    if edit.Keep.get("hot") == item.text_of("b") { edit.Look.mark(item, "hot") }
+    edit.Look.button(item, "hot", "Hot", "")
+    edit.Look.button(item, "bad", "Bad", "")
+}
+
+pub fn tap(name: str, item: edit.Item) needs { edit.Keep, edit.Click, edit.Write } {
+    if name == "bad" { edit.Click.page("#danger") }
+    edit.Keep.set("hot", item.text_of("b"))
+    edit.Write.page("input", item.text_of("b"))
+}
+
+pub fn key(name: str, item: edit.Item) needs { edit.Look, edit.Open } {
+    match name {
+        "j" => edit.Look.next("li")
+        "k" => edit.Look.back("li")
+        "o" => edit.Open.url("https://every.example/item/${item.text_of("b")}")
+        _ => edit.Look.say("on ${item.text_of("b")}")
+    }
+}
+
+pub fn tick() needs { edit.Write } { edit.Write.page("input", "tick") }

@@ -1,0 +1,20 @@
+#!/bin/sh
+# Blood needs a C compiler to make programs. Zig has one, in a single download without a password.
+zig="$(dirname "$0")/../zig/zig"
+for word; do case $word in -fuse-ld=*) link=1 ;; esac; done
+[ -n "${link:-}" ] || exec "$zig" clang "$@"
+
+# Making a program for this computer needs Zig's own libraries, which don't know some of these words.
+left=$#
+while [ "$left" -gt 0 ]; do
+  word=$1
+  shift
+  left=$((left - 1))
+  case $word in
+    -fuse-ld=* | -Wl,--no-dependent-libraries | -Wl,--icf=* | -Wl,-z,pack-relative-relocs | -Wl,--push-state | -Wl,--pop-state) ;;
+    --target=x86_64-unknown-linux-gnu) set -- "$@" --target=x86_64-linux-gnu.2.28 ;;
+    --target=aarch64-unknown-linux-gnu) set -- "$@" --target=aarch64-linux-gnu.2.28 ;;
+    *) set -- "$@" "$word" ;;
+  esac
+done
+exec "$zig" cc "$@"

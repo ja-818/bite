@@ -1,0 +1,7 @@
+/// What edits are written with.
+Package {
+    name: "edit"
+    deps: [Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web", rev: "d5d25260af615e9b89a0fa253ca4464e964dcb0c", path: "pkg/web" }, caps: [] }]
+    caps: []
+    test_caps: []
+}

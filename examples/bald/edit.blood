@@ -1,0 +1,26 @@
+/// A button on every post by Dax. It opens the reply with "you're bald" in it. The rest is up to you.
+namespace bald
+
+pub fn look(post: edit.Item) needs { edit.Look } {
+    if edit.mentions(post.text_of("[data-testid=User-Name]"), "@thdxr") { edit.Look.button(post, "bald", "🥚 you're bald", "[role=group]") }
+}
+
+pub fn tap(_name: str, post: edit.Item) needs { edit.Click, edit.Write } {
+    edit.Click.on(post, "[data-testid=reply]")
+    edit.Write.page("[role=dialog] [data-testid=tweetTextarea_0]", "you're bald")
+}
+
+test "the button opens the reply and writes in it" {
+    let to = edit.outbox()
+    provide { edit.Click.Live(to), edit.Write.Live(to) } { tap("bald", edit.sample("<article></article>")) }
+    assert edit.said(move to) == "click 1 [data-testid=reply]\nwrite page [role=dialog] [data-testid=tweetTextarea_0] you're bald"
+}
+
+test "only Dax gets the button" {
+    let to = edit.outbox()
+    provide { edit.Look.Live(to) } {
+        look(edit.sample("<article><div data-testid=User-Name>dax @thdxr</div></article>"))
+        look(edit.sample("<article><div data-testid=User-Name>Ana @ana</div></article>"))
+    }
+    assert edit.said(move to) == "button 1 bald 🥚 you're bald [role=group]"
+}

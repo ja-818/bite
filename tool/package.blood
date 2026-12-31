@@ -1,0 +1,8 @@
+/// `bite`: starts edits, checks and builds them, and keeps the folder in sync with GitHub.
+Package {
+    name: "tool"
+    entry: "tool.main"
+    deps: []
+    caps: [.Fs, .Stdio, .Env, .Process, .Clock]
+    test_caps: []
+}

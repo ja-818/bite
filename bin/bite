@@ -1,0 +1,30 @@
+#!/bin/sh
+# Runs the tool, which is written in Blood. Right after installing, it waits until that's ready.
+set -eu
+me=$0
+while [ -L "$me" ]; do
+  to=$(readlink "$me")
+  case $to in /*) me=$to ;; *) me=$(dirname "$me")/$to ;; esac
+done
+home=$(cd "$(dirname "$me")/.." && pwd)
+case ${1:-} in
+  update) curl -fsSL "$(cat "$home/from")/install.sh" | sh; exit ;;
+  uninstall)
+    [ "$home" = "$HOME/.bite" ] || { echo "This isn't an installed Bite: $home" >&2; exit 1; }
+    rm -rf "$home" "$HOME/.local/bin/bite" "$HOME/.claude/skills/bite" "$HOME/.agents/skills/bite"
+    echo "Bite is gone. Take it out of the browser too, in chrome://extensions. The edits are still in ${BITE:-$HOME/bite}, and Blood in ~/.blood."
+    exit ;;
+esac
+export BITE_HOME="$home" PATH="$HOME/.blood/bin:$PATH"
+export BLOOD_WASM_LD="$home/bin/wasm-ld" BLOOD_TOOLCHAIN_AUTO=1
+[ "$(uname -s)" = Darwin ] || export BLOOD_CC="$home/bin/clang" # A Mac has its own, from the same place as its git.
+
+if [ ! -x "$home/bin/tool" ]; then
+  [ -f "$home/setup.log" ] || { echo "Bite isn't installed all the way. Run its install command again." >&2; exit 1; }
+  echo "Still getting ready, the first time only..." >&2
+  while [ ! -x "$home/bin/tool" ]; do
+    if [ -f "$home/setup.failed" ]; then cat "$home/setup.log" >&2; exit 1; fi
+    sleep 0.2
+  done
+fi
+exec "$home/bin/tool" "$@"

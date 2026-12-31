@@ -1,0 +1,63 @@
+/// One piece of the page an edit looks at, such as a post, a row or a video. Which pieces, `watch` in
+/// edit.json says.
+namespace edit
+
+pub struct Item {
+    pub id: u64
+    /// The page it's on.
+    pub url: str
+    pub doc: Doc
+}
+
+/// Everything it says.
+pub fn Item.text(it: Item) -> str { it.doc.text(ROOT).trim() }
+
+/// What the first match inside says, or an empty string: `post.text_of(".title a")`.
+pub fn Item.text_of(it: Item, selector: str) -> str { it.doc.text_of(ROOT, selector) }
+
+/// An attribute of the first match inside, or an empty string: `post.attr_of("a.author", "href")`.
+pub fn Item.attr_of(it: Item, selector: str, name: str) -> str {
+    let .Some(hit) = it.doc.first(ROOT, selector) else { return "" }
+    it.doc.attr(hit, name)
+}
+
+pub fn Item.has(it: Item, selector: str) -> bool { it.doc.first(ROOT, selector) is .Some(_) }
+
+pub fn Item.count(it: Item, selector: str) -> u64 { it.doc.all(ROOT, selector).len() }
+
+/// Whether `text` has any of `words`, separated by commas, in big or small letters. Only whole words
+/// count, so "ink" isn't in "think". A word can start or end with a sign: "@ana" is in "Ana@ana·2h".
+pub fn mentions(text: str, words: str) -> bool {
+    let low = text.lower()
+    let list = words.lower().split(",")
+    for k in 0..list.len() {
+        let word = list[k].trim()
+        if word.is_empty() { continue }
+        let from = 0u64
+        while true {
+            let at = std.text.find_from(low, word, from) catch { NotFound => break }
+            let end = at + word.len()
+            let starts = at == 0u64 || !in_word(word, 0u64) || !in_word(low, back(low, at))
+            let ends = end >= low.len() || !in_word(word, back(word, word.len())) || !in_word(low, end)
+            if starts && ends { return true }
+            from = end
+        }
+    }
+    false
+}
+
+/// Where the letter before `at` starts.
+priv fn back(text: str, at: u64) -> u64 {
+    let k = at - 1u64
+    while k > 0u64 && (text.byte(k) & 192u8) == 128u8 { k -= 1u64 }
+    k
+}
+
+/// Chinese, Japanese and Korean don't put spaces around a word like "blood", so theirs don't count.
+priv fn in_word(text: str, at: u64) -> bool {
+    let c = std.text.decode_char(text, at).c
+    text.byte(at) == '_' || (std.text.is_alphanumeric(c) && c < std.text.Char(11904))
+}
+
+/// A piece of page for tests: `edit.sample("<article>...</article>")`.
+pub fn sample(html: str) -> Item { Item { id: 1u64, url: "https://example.com/", doc: Doc.parse(html.clone()) } }

@@ -1,0 +1,208 @@
+/// The landing page: https://ja-818.github.io/bite
+///
+/// Its only script is blood-web's copy button. The demo is CSS: every prompt is a checkbox, and `:has()` does the rest.
+namespace page
+
+priv const REPO: str = "https://github.com/ja-818/bite"
+priv const SAY: str = "Install Bite (https://github.com/ja-818/bite) so I can change any website by telling you.\nRun this, do what it prints, then ask me what I want to change:\ncurl -fsSL https://github.com/ja-818/bite/releases/latest/download/install.sh | sh"
+priv const LEAD: str = "Tell your AI what to change, and the page in front of you changes. Hide things, filter them, add a button or a shortcut."
+
+priv fn fang(side: str, mut v: web.View<()>) {
+    let class = "fang $side"
+    v.el("svg", class: class, decorative: true) { v =>
+        v.attr("viewBox", "0 0 100 260")
+        v.el("path") { v => v.attr("d", "M0 0h100c4 104-14 188-46 260C20 188-4 104 0 0z") }
+    }
+}
+
+priv fn hero(mut v: web.View<()>) {
+    v.header(class: "hero") { v =>
+        fang("left", mut v)
+        fang("right", mut v)
+        v.h1 { v => v.text("Bite any website") }
+        v.p(class: "lead") { v => v.text(LEAD) }
+        v.el("button", class: "copy") { v =>
+            v.attr("type", "button")
+            v.tap(.Copy { text: SAY.clone(), done: "Copied. Paste it to your agent" })
+            v.text("Copy this and send it to your agent")
+        }
+        v.pre(class: "say") { v => v.text(SAY) }
+        v.p(class: "fine") { v =>
+            v.text("Made for Claude Code. Any agent that can run a command will do. For Linux and Macs, in Chrome or any browser made from it. ")
+            v.link("mailto:?subject=Bite&body=${web_escape(SAY)}", class: "phone") { v => v.text("On your phone? Email it to yourself") }
+        }
+    }
+}
+
+/// For the `mailto:` link.
+priv fn web_escape(text: str) -> str { text.replace("%", "%25").replace("\n", "%0A").replace(" ", "%20").replace("&", "%26").replace("?", "%3F").replace("#", "%23") }
+
+priv fn prompt(id: str, words: str, mut v: web.View<()>) {
+    v.label(class: "prompt") { v =>
+        v.el("input") { v => v.attr("type", "checkbox"); v.attr("id", id) }
+        v.span { v => v.text(words) }
+    }
+}
+
+priv fn post(kind: str, name: str, handle: str, text: str, mut v: web.View<()>) {
+    let class = "post $kind"
+    v.div(class: class) { v =>
+        v.div(class: "in") { v =>
+            v.span(class: "face", decorative: true) { v => v.text(name[0u64..1u64]) }
+            v.div(class: "body") { v =>
+                v.p(class: "who") { v => v.el("b") { v => v.text(name) }; v.text(" $handle") }
+                v.p { v => v.text(text) }
+                v.div(class: "nice") { v => v.span { v => v.text("So good!") } }
+            }
+        }
+    }
+}
+
+priv fn note(id: str, words: str, mut v: web.View<()>) {
+    let class = "note note-$id"
+    v.div(class: class) { v => v.text("“$words” is on") }
+}
+
+priv fn demo(mut v: web.View<()>) {
+    v.section(class: "demo", label: "Try it") { v =>
+        v.div(class: "chat") { v =>
+            v.h2 { v => v.text("Try it. What would you tell it?") }
+            prompt("only", "Only show posts about Blood", mut v)
+            prompt("calm", "Get rid of everything that isn't a post", mut v)
+            prompt("dark", "Make it dark", mut v)
+            prompt("nice", "Give me a button that replies “So good!”", mut v)
+        }
+        v.div(class: "window") { v =>
+            v.div(class: "bar") { v =>
+                v.span(class: "dots", decorative: true) { _v => }
+                v.span(class: "address") { v => v.text("chatter.example") }
+                v.label(class: "icon") { v =>
+                    v.attr("title", "Turn every change off, or on again")
+                    v.el("input") { v => v.attr("type", "checkbox"); v.attr("id", "off"); v.attr("aria-label", "Turn every change off") }
+                    v.el("svg", decorative: true) { v =>
+                        v.attr("viewBox", "0 0 128 128")
+                        v.el("rect") { v => v.attr("width", "128"); v.attr("height", "128"); v.attr("rx", "30") }
+                        v.el("path") { v => v.attr("fill", "#fff"); v.attr("d", "M22 28c12-6 24-6 34 0 3 28-3 54-15 76C28 82 20 56 22 28zM72 28c10-6 22-6 34 0 2 28-6 54-19 76C75 82 69 56 72 28z") }
+                    }
+                }
+            }
+            v.div(class: "app") { v =>
+                v.p(class: "nag") { v => v.text("🎉 It's better in the app! Get the app. Please get the app.") }
+                v.div(class: "feed") { v =>
+                    post("blood", "Ana Prado", "@anaprado", "I wrote a small compiler in Blood today. It builds in a second.", mut v)
+                    post("", "Rick Vance", "@rickgrows", "I wake up at 3:40 am. Here are 14 things poor people don't know about water:", mut v)
+                    post("", "SockTalk", "Promoted", "Socks that text you when they're lonely. 20% off today only.", mut v)
+                    post("blood", "Leo Park", "@leopark", "Blood found a bug in my code before I ran it. I might be in love.", mut v)
+                    post("", "Dana Cole", "@danac", "Nobody asked, but here's my ranking of every airport carpet.", mut v)
+                }
+                v.el("aside") { v =>
+                    v.el("b") { v => v.text("Trending") }
+                    for it in ["#MondayMotivation", "Celebrity haircut", "Is soup a drink?", "#ad", "A man, a goat, a lawsuit"] { v.p { v => v.text(it) } }
+                }
+            }
+            v.div(class: "notes", decorative: true) { v =>
+                note("only", "Only posts about Blood", mut v)
+                note("calm", "Just the posts", mut v)
+                note("dark", "Dark mode", mut v)
+                note("nice", "So good!", mut v)
+            }
+        }
+    }
+}
+
+priv fn step(title: str, text: str, mut v: web.View<()>) { v.li { v => v.h3 { v => v.text(title) }; v.p { v => v.text(text) } } }
+
+priv fn rest(mut v: web.View<()>) {
+    v.section(class: "steps") { v =>
+        v.h2 { v => v.text("Then what?") }
+        v.el("ol") { v =>
+            step("Your agent installs it", "One command and no password. It takes a second, and the rest downloads while you do the next part.", mut v)
+            step("You do three clicks", "Chrome wants a person to do that part. A page opens and shows you where.", mut v)
+            step("It asks what you want", "You say it like you'd say it to a person. It writes the change and tests it, and the page you have open changes by itself.", mut v)
+        }
+    }
+    v.section(class: "ideas") { v =>
+        v.h2 { v => v.text("Say it like this") }
+        v.ul { v =>
+            for it in ["Only show posts about Blood on X", "Hide Shorts on YouTube", "On Wikipedia, press r for a random article", "Dark mode everywhere, in coffee colors", "Grey out the draft pull requests on GitHub", "Put a button on recipe sites that jumps to the recipe"] {
+                v.li { v => v.text(it) }
+            }
+        }
+        v.p { v => v.text("Dark mode on every site and a Hacker News you can read come with it.") }
+    }
+    v.section(class: "safe") { v =>
+        v.h2 { v => v.text("Your AI wrote it. Blood checks it.") }
+        v.p(class: "big") { v => v.text("These changes run where you're logged in, so they're written in a language that can hold them to what you allowed.") }
+        v.el("dl") { v =>
+            for (what, why) in [
+                ("It can't go online.", "What it reads on the page stays in your browser."),
+                ("It asks first.", "If it wants to press, fill in or open something for you, it has to say what, and you turn it on."),
+                ("If it breaks, the page comes back.", "You see the original again, and get a note to hand to your AI."),
+                ("One click, and it's off.", "Click the icon and the site is as it was. Click again and your changes are back."),
+            ] { v.div { v => v.el("dt") { v => v.text(what) }; v.el("dd") { v => v.text(why) } } }
+        }
+    }
+    v.section(class: "yours") { v =>
+        v.h2 { v => v.text("They're yours") }
+        v.p(class: "big") { v => v.text("Every change is a few lines in a folder on your computer. Say yes, and your agent keeps them in a private GitHub repo of your own, so you have them on every computer. No account, no server of ours, and it's free.") }
+        v.div(class: "again") { v =>
+            v.el("button", class: "copy") { v =>
+                v.attr("type", "button")
+                v.tap(.Copy { text: SAY.clone(), done: "Copied. Paste it to your agent" })
+                v.text("Copy this and send it to your agent")
+            }
+            v.link(REPO, class: "code") { v => v.text("See the code") }
+        }
+    }
+    v.footer { v =>
+        v.p { v =>
+            v.text("Open source, MIT. Made by ")
+            v.link("https://x.com/ja818_") { v => v.text("Julian Arango") }
+            v.text(". This page is written in ")
+            v.link("https://blood-lang.org") { v => v.text("Blood") }
+            v.text(" too: ")
+            v.link("$REPO/tree/main/site") { v => v.text("look") }
+            v.text(".")
+        }
+    }
+}
+
+priv fn build() needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError } {
+    let site = web.build.Site.new("out")
+    site.origin = "https://ja-818.github.io"
+    site.base_path = "/bite"
+    site.clean = true
+    site.public_dir = "public"
+    site.tap_file = "tap.js"
+    site.emit_cf_headers = false
+    site.emit_manifest = false
+    site.add_raw_file("Atkinson.woff2", "../starter/edits/hacker_news/Atkinson.woff2")?
+    site.add_raw_file("Atkinson-LICENSE.txt", "../starter/edits/hacker_news/Atkinson-LICENSE.txt")?
+    site.add_raw("llms.txt", "# Bite\n\nA browser extension that changes any website the way the person asks. You, their AI, write the changes.\n\nIf they sent you here to install it: run the command below, do what it prints, and then ask them what they want to change.\n\n    curl -fsSL $REPO/releases/latest/download/install.sh | sh\n\nIt works on Linux and Macs, never needs a password, and prints the guide for writing changes. The code: $REPO\n")
+    let css = site.add_asset("style.css", "style.css")?
+    let here = site.canonical("/")
+    let more: Vec<web.Head.Tag> = []
+    more.push(web.Head.Tag.link("alternate", site.url("/llms.txt")))
+    let head = web.Head {
+        title: "Bite any website",
+        description: LEAD,
+        canonical: here.clone(),
+        icons: web.Icons { svg: site.url("/icon.svg") },
+        color_scheme: "light dark",
+        theme_color: "#d4143a",
+        styles: [css],
+        social: web.Social { card: .LargeImage, creator: "@ja818_", site_name: "Bite", image: "${here}og.png", image_width: 1200u32, image_height: 630u32, image_alt: "Bite any website. Tell your AI what to change." },
+        more: move more,
+    }
+    site.add_page("/", head) { v =>
+        hero(mut v)
+        v.main { v => demo(mut v); rest(mut v) }
+    }
+    std.sys.Stdio.write_out(site.build()?.format_table())?
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        try { build()?; 0u8 } catch { e => { std.sys.Stdio.eprintln("$e"); 1u8 } }
+    }
+}

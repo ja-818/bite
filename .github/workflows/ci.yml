@@ -1,0 +1,29 @@
+name: CI
+on:
+  push: { branches: [main] }
+  pull_request:
+  workflow_call:
+permissions: { contents: read }
+jobs:
+  test:
+    strategy:
+      fail-fast: false
+      matrix: { os: [ubuntu-latest, macos-latest] }
+    runs-on: ${{ matrix.os }}
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh bin/setup
+      - run: |
+          echo "$HOME/.blood/bin" >>"$GITHUB_PATH"
+          echo "BLOOD_WASM_LD=$PWD/bin/wasm-ld" >>"$GITHUB_ENV"
+          [ "$RUNNER_OS" = macOS ] || echo "BLOOD_CC=$PWD/bin/clang" >>"$GITHUB_ENV"
+      - run: blood check && blood lint && blood test
+      - run: ./make-release.sh http://127.0.0.1:5398
+      - uses: actions/setup-node@8fccf151e3ba8038c300f83b40c8fd1e94f9c5ce # v7.2.0
+        with: { node-version: 24 }
+      - run: npm ci && npx playwright-core install chromium
+      - run: cd site && blood run page
+      - run: npm test
+      - name: Install it like a new person, and use it on two computers
+        run: sh test/install.sh

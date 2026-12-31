@@ -1,0 +1,104 @@
+/// What an edit may do to a page. Each of these is a power. A function that uses one has to say so
+/// with `needs`, and edit.json has to list the ones that act for you, or the edit doesn't build. There
+/// is no power to go online: an edit can't send what it reads anywhere.
+namespace edit
+
+/// Changes only what you see. Every edit may.
+pub service Look {
+    /// Takes the item off the page.
+    fn hide(item: Item) -> ()
+    /// Puts `data-mark="name"` on the item, for style.css.
+    fn mark(item: Item, name: str) -> ()
+    /// Adds a button, inside `at` or at the end of the item. Pressing it runs `tap(name, item)`.
+    fn button(item: Item, name: str, label: str, at: str) -> ()
+    /// Scrolls to the next match below the top of the window, or the one before it.
+    fn next(selector: str) -> ()
+    fn back(selector: str) -> ()
+    /// Shows a short message in the corner for a moment.
+    fn say(text: str) -> ()
+}
+
+/// Presses things on the page, as you. edit.json says which: `"can": { "click": ["button.fold"] }`.
+pub service Click {
+    fn on(item: Item, selector: str) -> ()
+    fn page(selector: str) -> ()
+}
+
+/// Fills in text, and never sends it. edit.json says where: `"can": { "write": ["textarea"] }`.
+pub service Write {
+    fn on(item: Item, selector: str, text: str) -> ()
+    fn page(selector: str, text: str) -> ()
+}
+
+/// Goes to another page. edit.json says how they start: `"can": { "open": ["https://example.com/"] }`.
+pub service Open {
+    fn url(url: str) -> ()
+}
+
+/// Remembers small things between visits, only in this browser. After a `set`, `look` runs again.
+pub service Keep {
+    /// An empty string when there's nothing.
+    fn get(name: str) -> str
+    fn set(name: str, value: str) -> ()
+}
+
+/// Collects what an edit asked for, in order.
+pub linear struct Outbox { priv acts: std.sync.Shared<std.sync.Mutex<Vec<str>>> }
+
+pub fn outbox() -> Outbox { Outbox { acts: std.sync.Shared.new_mutex<Vec<str>>([]) } }
+
+pub struct Saved {
+    pub name: str
+    pub value: str
+}
+
+priv const FIELD: str = "\u{1f}"
+priv const RECORD: str = "\u{1e}"
+
+priv fn add(to: Outbox, act: str) {
+    std.sync.Shared.with_mutex<Vec<str>, ()>(to.acts, |mut all: Vec<str>| { all.push(act.clone()) })
+}
+
+priv fn joined(move to: Outbox) -> str {
+    let Outbox { acts } = move to
+    let out = std.sync.Shared.with_mutex<Vec<str>, str>(acts, |mut all: Vec<str>| -> str { std.text.join(all, RECORD) })
+    std.sync.Shared.release_mutex(move acts)
+    out
+}
+
+/// What was asked for, one line each, for tests: `hide 1`, or `write page textarea Hello`.
+pub fn said(move to: Outbox) -> str {
+    let all = joined(move to).replace("click$FIELD$FIELD", "click page ").replace("write$FIELD$FIELD", "write page ")
+    all.replace(RECORD, "\n").replace(FIELD, " ")
+}
+
+pub layer Look.Live(to: Outbox): Look {
+    fn hide(item: Item) -> () { add(to, "hide$FIELD${item.id}") }
+    fn mark(item: Item, name: str) -> () { add(to, "mark$FIELD${item.id}$FIELD$name") }
+    fn button(item: Item, name: str, label: str, at: str) -> () { add(to, "button$FIELD${item.id}$FIELD$name$FIELD$label$FIELD$at") }
+    fn next(selector: str) -> () { add(to, "next$FIELD$selector") }
+    fn back(selector: str) -> () { add(to, "back$FIELD$selector") }
+    fn say(text: str) -> () { add(to, "say$FIELD$text") }
+}
+
+pub layer Click.Live(to: Outbox): Click {
+    fn on(item: Item, selector: str) -> () { add(to, "click$FIELD${item.id}$FIELD$selector") }
+    fn page(selector: str) -> () { add(to, "click$FIELD$FIELD$selector") }
+}
+
+pub layer Write.Live(to: Outbox): Write {
+    fn on(item: Item, selector: str, text: str) -> () { add(to, "write$FIELD${item.id}$FIELD$selector$FIELD$text") }
+    fn page(selector: str, text: str) -> () { add(to, "write$FIELD$FIELD$selector$FIELD$text") }
+}
+
+pub layer Open.Live(to: Outbox): Open {
+    fn url(url: str) -> () { add(to, "open$FIELD$url") }
+}
+
+pub layer Keep.Live(kept: [Saved], to: Outbox): Keep {
+    fn get(name: str) -> str {
+        for k in 0..kept.len() { if kept[k].name == name { return kept[k].value.clone() } }
+        ""
+    }
+    fn set(name: str, value: str) -> () { add(to, "keep$FIELD$name$FIELD$value") }
+}

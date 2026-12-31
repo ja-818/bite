@@ -1,0 +1,50 @@
+<!doctype html>
+<html lang="en"><meta charset="utf-8"><meta name="viewport" content="width=device-width"><title>Three clicks and you're in</title>
+<link rel="icon" href="player/icon.png">
+<style>
+  @font-face { font-family: Atkinson; src: url(starter/edits/hacker_news/Atkinson.woff2); font-weight: 100 900; }
+  :root { color-scheme: light dark; --paper: light-dark(#f7f1ec, #120d0d); --ink: light-dark(#1d1213, #f6ebe6); --soft: light-dark(#6d5a58, #a8928e); --card: light-dark(#fff, #1d1516); --line: light-dark(#e6d9d2, #372829); --red: #d4143a; }
+  * { box-sizing: border-box; margin: 0; }
+  body { font: 18px/1.5 Atkinson, system-ui, sans-serif; background: var(--paper); color: var(--ink); padding: 7vh 24px 60px; }
+  main { max-width: 640px; margin: auto; }
+  h1 { font-size: 44px; line-height: 1.1; letter-spacing: -.02em; margin-bottom: 10px; }
+  .lead { color: var(--soft); margin-bottom: 36px; }
+  ol { list-style: none; padding: 0; display: grid; gap: 14px; }
+  li { display: grid; grid-template-columns: 40px 1fr; gap: 4px 16px; background: var(--card); border: 1px solid var(--line); border-radius: 18px; padding: 22px; }
+  .n { grid-row: span 2; width: 40px; height: 40px; border-radius: 50%; background: var(--red); color: #fff; font-weight: 700; display: grid; place-items: center; }
+  h2 { font-size: 21px; line-height: 40px; }
+  li > div { color: var(--soft); }
+  button { all: unset; cursor: pointer; display: inline-block; margin: 12px 0 8px; padding: 9px 18px; border-radius: 10px; background: var(--red); color: #fff; font-weight: 700; }
+  button:hover { filter: brightness(1.1); } button:focus-visible { outline: 3px solid var(--ink); outline-offset: 2px; }
+  code { font: 15px/1.5 ui-monospace, monospace; color: var(--ink); overflow-wrap: anywhere; }
+  .toggle { display: inline-flex; align-items: center; gap: 10px; margin-top: 10px; padding: 8px 14px; border: 1px solid var(--line); border-radius: 10px; color: var(--ink); font-size: 15px; }
+  .toggle i { width: 34px; height: 20px; border-radius: 10px; background: #3b74e8; position: relative; } .toggle i::after { content: ""; position: absolute; right: 3px; top: 3px; width: 14px; height: 14px; border-radius: 50%; background: #fff; }
+  .end { margin-top: 28px; color: var(--soft); }
+</style>
+<main>
+  <h1>Three clicks and you're in</h1>
+  <p class="lead">Chrome wants a person to do this part. It's once.</p>
+  <ol>
+    <li><span class="n">1</span><h2>Open the extensions page</h2>
+      <div><button data-copy="chrome://extensions">Copy the address</button><br>Paste it in a new tab: <code>chrome://extensions</code></div></li>
+    <li><span class="n">2</span><h2>Turn on Developer mode</h2>
+      <div>It's at the top right of that page.<br><span class="toggle">Developer mode <i></i></span></div></li>
+    <li><span class="n">3</span><h2>Click “Load unpacked”</h2>
+      <div><button data-copy="__BUILT__">Copy the folder</button><br><span id="how">Paste it where it asks for a folder, and open it:</span><br><code>__BUILT__</code></div></li>
+  </ol>
+  <p class="end">A page opens by itself when it worked. Then go back to your AI and tell it what you want to change.</p>
+</main>
+<script>
+  for (const button of document.querySelectorAll("button")) {
+    const label = button.textContent;
+    button.onclick = async () => {
+      await navigator.clipboard.writeText(button.dataset.copy);
+      button.textContent = "Copied";
+      setTimeout(() => { button.textContent = label; }, 1500);
+    };
+  }
+  const how = document.querySelector("#how");
+  if (/Mac/.test(navigator.platform)) how.textContent = "In the window that opens, press Cmd+Shift+G, paste, press Enter, and click Select:";
+  else if (/Linux/.test(navigator.platform)) how.textContent = "In the window that opens, press Ctrl+L, paste it, and click Open:";
+</script>
+</html>

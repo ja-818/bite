@@ -1,0 +1,63 @@
+#!/bin/sh
+# Gets what Bite needs to build edits, without a password: Blood, and Zig for its C compiler.
+# The installer starts it in the background. `bite` waits until it's done.
+set -eu
+home=$(cd "$(dirname "$0")/.." && pwd)
+cd "$home"
+rm -f setup.failed
+trap '[ $? = 0 ] || touch "$home/setup.failed"' EXIT
+export PATH="$HOME/.blood/bin:$PATH" BLOOD_TOOLCHAIN_AUTO=1
+[ "$(uname -s)" = Darwin ] || export BLOOD_CC="$home/bin/clang" # A Mac has its own, from the same place as its git.
+
+get_blood() {
+  command -v blood >/dev/null && return
+  echo "Getting Blood..."
+  curl -fsSL https://blood-lang.org/install.sh -o blood-install.sh
+  sh blood-install.sh --version 0.0.28 >blood-install.log 2>&1 || { cat blood-install.log; return 1; }
+  rm -f blood-install.sh blood-install.log
+}
+
+get_zig() {
+  [ -x zig/zig ] && return
+  echo "Getting Zig..."
+  case "$(uname -s) $(uname -m)" in
+    "Linux x86_64") is=x86_64-linux sum=3581863e3cbcfd0fce0efc682ce7e9e93da96668a977791d356a26d2a7e9b17a ;;
+    "Linux aarch64") is=aarch64-linux sum=a1546d5646eb184437918d6635ca6b762a0e889eac09cef720ee7a1ed3fe7795 ;;
+    "Darwin arm64") is=aarch64-macos sum=75f1bc7a1e9852f17ec9a0c1895f767c4ec56d46bc8a834920eece1d0359dd8d ;;
+    "Darwin x86_64") is=x86_64-macos sum=9af07b20319fbd0c92ee46ad23e81d6a782b1aaea2cfb8dcbff35f1d2c7ddbb7 ;;
+    *) echo "Bite doesn't know this kind of computer yet: $(uname -sm)."; return 1 ;;
+  esac
+  curl -fsSL "https://ziglang.org/download/0.17.1/zig-$is-0.17.1.tar.xz" -o zig.tar.xz
+  if command -v sha256sum >/dev/null; then got=$(sha256sum zig.tar.xz); else got=$(shasum -a 256 zig.tar.xz); fi
+  [ "${got%% *}" = "$sum" ] || { echo "The Zig download isn't what it should be."; return 1; }
+  rm -rf zig zig.new
+  mkdir zig.new
+  tar -xJf zig.tar.xz -C zig.new --strip-components 1
+  mv zig.new zig
+  rm zig.tar.xz
+}
+
+get_blood &
+blood=$!
+get_zig &
+zig=$!
+wait "$blood"
+wait "$zig"
+
+# The first build and the first test of all are slow. Do them now, so the first edit isn't.
+echo "Building the tool..."
+blood test edit >/dev/null 2>&1 &
+test=$!
+blood build tool.main -o bin/tool.new
+mv bin/tool.new bin/tool
+wait "$test" || true
+rm -rf warm
+mkdir -p warm/edits
+cp -R examples/x_blood warm/edits/
+cp starter/.bite warm/
+BITE="$home/warm" bin/bite build --only
+rm -rf warm
+
+# Edits that came from before, or from another computer, aren't built yet.
+[ "${1:-}" != build ] || bin/bite build --only
+echo "Ready."

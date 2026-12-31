@@ -1,0 +1,6 @@
+{
+  "title": "Only Blood on X",
+  "about": "Hides every post on X that isn't about Blood, the programming language.",
+  "sites": ["x.com", "twitter.com"],
+  "watch": "article[data-testid=tweet]"
+}

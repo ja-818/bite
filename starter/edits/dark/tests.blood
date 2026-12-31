@@ -1,0 +1,123 @@
+namespace dark
+
+/// What the paint says after its own first rules, on the plainest style: a black page with white text.
+fn painted(css: str) -> str {
+    let all = paint(css, "contrast")
+    let own = paint("", "contrast")
+    let first = own[0..std.text.find(own, ":where(html){background") catch { NotFound => own.len() }]
+    let rest = all[first.len()..all.len()]
+    rest[0..std.text.find(rest, ":where(html){background") catch { NotFound => rest.len() }].trim()
+}
+
+test "a color survives the trip to OKLab and back" {
+    for rgb in [0u32, 0xffffff, 0x2563eb, 0xffc107, 0x808080] { assert Lab.from_rgb(rgb).to_rgb() == rgb }
+}
+
+test "white pages turn dark and black text turns light" {
+    assert painted("body { margin: 0px; background: rgb(255, 255, 255); color: rgb(0, 0, 0); }") == "body{background-color:#000000;color:#ffffff;}"
+}
+
+test "white text on a button stays white" { assert painted(".a { color: white; }") == ".a{color:#ffffff;}" }
+
+test "a rule without colors is left out, and so is an empty block" {
+    assert painted("@media (min-width: 600px) { .a { width: 10px; } } .b { }") == ""
+}
+
+test "blocks keep their conditions" {
+    assert painted("@layer base { @media (min-width: 9px) { .a { color: #000 } } }") == "@layer base{@media (min-width: 9px){.a{color:#ffffff;}\n}\n}"
+}
+
+test "a rule that takes a color away is kept, or it would lose to the one it beats" {
+    assert painted(".a { background: none; } .b { color: inherit; } .c { border-color: transparent !important; }") == ".a{background-color:transparent;}\n.b{color:inherit;}\n.c{border-color:transparent !important;}"
+}
+
+test "a shorthand only gives its color" { assert painted(".a { border: 1px solid #fff; border-width: 3px; }") == ".a{border-color:#000000;}" }
+
+test "no address is ever written" {
+    let css = ".a { background: url(\"a;}b.png\") no-repeat #fff; } .b { background-image: linear-gradient(#000, #fff), url(b.png); } @font-face { src: url(c); } :root { --i: url(d) #fff; } @keyframes k { to { background: #fff url(e); } } @supports (background: url(f)) { .c { color: #000; } }"
+    assert painted(css) == ".a{background-color:#000000;}"
+    assert !paint(css, "ink").contains("url(")
+}
+
+test "variables get one copy for each use" {
+    assert painted(":root { --x: #fff; --gap: 4px; } .a { background: var(--x); color: var(--x, #000); }") == ":root{--tfb-x:#000000;--tft-x:#ffffff;--tfe-x:#000000;}\n.a{background-color:var(--tfb-x,var(--x));color:var(--tft-x,var(--x, #ffffff));}"
+}
+
+test "a gradient in a variable is found even when it comes later" {
+    assert painted(".a { background: var(--g); } :root { --g: linear-gradient(#fff, #fff); }").contains("background:var(--tfb-g,var(--g));")
+}
+
+test "a color made of variables is left for the browser to work out" {
+    assert painted(".a { background: hsl(var(--x)); }") == ".a{background-color:oklab(from hsl(var(--x)) min(max(l,.28),1.0 - l) calc(a + 0.0) calc(b + 0.0)/alpha);}"
+}
+
+test "an opacity in a variable is kept" {
+    assert painted(".a { background-color: rgb(255 255 255 / var(--o, 1)); }") == ".a{background-color:rgb(0 0 0 / var(--o, 1));}"
+}
+
+test "shadows stay dark" { assert painted(".a { box-shadow: 0 1px 2px rgba(0, 0, 0, .5); }") == ".a{box-shadow:0 1px 2px #00000080;}" }
+
+test "a faint black over the page turns white" { assert painted("tr:hover { background: rgba(0, 0, 0, .2); }") == "tr:hover{background-color:#ffffff33;}" }
+
+test "an icon cut out with a mask is drawn like text" {
+    assert painted(".i { background-color: #000; mask-size: cover; }") == ".i{background-color:#ffffff;}"
+}
+
+test "a color Chrome lost is an ordinary edge or back" {
+    assert painted(".a { border-top-color: ; background-color: ; }") == painted(".a { border-top-color: #ddd; background-color: #fff; }")
+}
+
+test "letters cut out of a gradient are text" {
+    assert painted(".a { background: linear-gradient(#000, #000) text; }") == ".a{background-image:linear-gradient(#ffffff, #ffffff);background-color:transparent;}"
+}
+
+test "keyframes are written whole, or not at all" {
+    assert painted("@keyframes a { from { opacity: 0; } } @keyframes b { from { opacity: 0; color: #000; } }") == "@keyframes b{from{opacity:0;color:#ffffff;}\n}"
+}
+
+test "what's written on an element still wins" { assert painted("[data-bite-s=\"3\"] { color: #000; }") == "[data-bite-s=\"3\"]{color:#ffffff !important;}" }
+
+test "every way to write a color" {
+    for white in ["#fff", "#FFFF", "#ffffff", "#ffffffff", "white", "rgb(255 255 255)", "rgba(100%, 100%, 100%, 1)", "hsl(0deg 0% 100%)", "hsla(0, 0%, 100%, 100%)", "oklch(1 0 0)", "oklab(100% 0 0)"] {
+        assert painted(".a { background: $white; }") == ".a{background-color:#000000;}"
+    }
+}
+
+test "the page's own back is only added when the site has none" {
+    assert paint("", "ink").contains(":where(html){background-color:#141416}")
+    assert !paint("html .a, body.home { background: #eee; }", "ink").contains(":where(html){background-color")
+    assert paint(".body { background: #eee; }", "ink").contains(":where(html){background-color")
+}
+
+test "an unknown style is the first one" { assert paint("", "nope") == paint("", "ink") }
+
+/// Text of every gray is readable on a page of every light gray, in every style.
+test "text reads well" {
+    for s in styles() {
+        let pal = Palette.of(s)
+        for text in 0u32..8 {
+            for back in 0u32..4 {
+                let on = Lab.from_rgb(0x0e0e0e * text)
+                let under = Lab.from_rgb(0xffffff - 0x080808 * back)
+                assert contrast(pal.place(on, 1.0, .Text, true), pal.place(under, 1.0, .Back, true)) > 4.5
+            }
+        }
+    }
+}
+
+/// WCAG's, near enough: for grays, OKLab's lightness is the cube root of the light.
+fn contrast(a: Lab, b: Lab) -> f32 { (a.l * a.l * a.l + 0.05) / (b.l * b.l * b.l + 0.05) }
+
+/// Broken CSS must not stop the edit: whatever is cut off, it still answers.
+test "any cut leaves an answer" {
+    let css = "@media x { .a:not([b=\"}\"]) { background: url('q') var(--x, rgb(1 2 3 / .5)) , linear-gradient(red, #fff8); --y: hsl(var(--z)); } } /* é */ .é { color: rgb(( 1 2 3); border: var( ; } \\"
+    let cuts: u64 = 0
+    for i in 0u64..=css.len() {
+        if css.is_char_boundary(i) {
+            assert paint(css[0..i], "ink").len() > 0
+            assert paint(css[i..css.len()], "ink").len() > 0
+            cuts += 1
+        }
+    }
+    assert cuts == css.len() - 1
+}

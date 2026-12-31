@@ -1,0 +1,134 @@
+/// The person's own private GitHub repo. Only what they and their AI wrote goes there, and every computer
+/// checks and builds it for itself.
+namespace tool
+
+priv const NAME: str = "my-bites"
+
+/// Never waits for a password nobody would see it ask for.
+priv fn run(root: str, program: str, args: [str]) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
+    let cmd = std.sys.command("env")
+    cmd.cwd = root.clone()
+    std.sys.arg(mut cmd, "GIT_TERMINAL_PROMPT=0")
+    std.sys.arg(mut cmd, "GH_PROMPT_DISABLED=1")
+    std.sys.arg(mut cmd, program)
+    for a in args { std.sys.arg(mut cmd, a) }
+    std.sys.Process.run_status(cmd)?
+}
+
+priv fn git(root: str, args: [str]) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } { run(root, "git", args)? }
+
+priv fn did(output: std.sys.Output) -> bool { output.status is .Code { code: 0u8 } }
+
+/// Only a repo of the folder's own counts. Some people keep their whole home in git, and that isn't ours to touch.
+pub fn has_repo(at: Places) -> bool needs { std.sys.Process, std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.exists("${at.root}/.git")? && did(git(at.root, ["remote", "get-url", "origin"])?)
+}
+
+/// Whether it went well, and whether there's something new to build.
+@derive(Copy)
+pub struct Synced {
+    pub fine: bool
+    pub news: bool
+}
+
+/// Keeps what's here in git. Gives back `None` when git couldn't.
+priv fn keep(root: str) -> Option<bool> needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let _ = git(root, ["add", "-A", "--", "edits", "settings.json"])? // Not whatever else is in the folder.
+    let _ = git(root, ["add", "-u"])?
+    let files = git(root, ["diff", "--cached", "--name-only"])?.stdout.trim().split("\n")
+    let names: Vec<str> = []
+    for k in 0..files.len() {
+        let parts = files[k].split("/")
+        let name = if parts.len() > 1u64 { parts[1].clone() } else { parts[0].clone() }
+        if !name.is_empty() && !names.contains(name) { names.push(move name) }
+    }
+    if names.is_empty() { return .Some(false) }
+    let saved = git(root, ["commit", "-q", "-m", "Change ${std.text.join(names, ", ")}"])?
+    if !did(saved) { say("Git couldn't save the folder:\n${saved.stdout}${saved.stderr}"); return .None }
+    .Some(true)
+}
+
+/// Saves what's here, gets what's there, and sends the result. Says nothing when there was nothing to do.
+pub fn once(at: Places) -> Synced needs { std.sys.Process, std.sys.Stdio } fails { std.sys.IoError } {
+    let root = at.root
+    let .Some(any) = keep(root)? else { return Synced { fine: false, news: false } }
+    let before = git(root, ["rev-parse", "HEAD"])?.stdout
+    let pull = git(root, ["pull", "--rebase", "-q", "origin", "main"])?
+    if !did(pull) {
+        let _ = git(root, ["rebase", "--abort"])?
+        say(if pull.stderr.contains("CONFLICT") || pull.stdout.contains("CONFLICT") { "The same edit was changed on two computers. In $root, run `git pull --rebase`, keep the right lines, and then `bite sync`.\n${pull.stdout}" } else { "Couldn't reach the GitHub repo. It's all still saved here.\n${pull.stderr}" })
+        return Synced { fine: false, news: false }
+    }
+    let news = git(root, ["rev-parse", "HEAD"])?.stdout != before
+    if any {
+        let push = git(root, ["push", "-q", "origin", "HEAD:main"])?
+        if !did(push) { say("Couldn't send it to GitHub. It's still saved here.\n${push.stderr}"); return Synced { fine: false, news } }
+        say("Saved in their GitHub repo.")
+    }
+    if news { say("Got what's new from GitHub.") }
+    Synced { fine: true, news }
+}
+
+priv fn page(root: str) -> str needs { std.sys.Process } fails { std.sys.IoError } {
+    git(root, ["remote", "get-url", "origin"])?.stdout.trim().replace("git@github.com:", "https://github.com/").replace(".git", "")
+}
+
+/// Makes the repo, once. `which` is a name for it, the address of an empty one, or nothing.
+pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sys.Stdio, std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let root = at.root
+    if has_repo(at)? { say("Their edits already go to ${page(root)?}. Every build saves there."); return true }
+    if !std.sys.Fs.exists("$root/.git")? { let _ = git(root, ["init", "-q", "-b", "main"])? }
+    if keep(root)? is .None { return false }
+    if which.contains("/") {
+        let _ = git(root, ["remote", "add", "origin", which.clone()])?
+        let push = git(root, ["push", "-q", "-u", "origin", "HEAD:main"])?
+        if !did(push) {
+            let _ = git(root, ["remote", "remove", "origin"])?
+            say("Couldn't send the edits to $which. It has to exist, be empty, and be theirs.\n${push.stderr}")
+            return false
+        }
+    } else {
+        let name = if which.is_empty() { NAME.clone() } else { which.clone() }
+        if !did(run(root, "gh", ["--version"])?) {
+            say("""
+                GitHub's own command, `gh`, isn't on this computer. Ask them which they prefer:
+                  - They make an empty private repo here, and give you its address:
+                      https://github.com/new?name=$name&visibility=private
+                    Then run: bite repo ADDRESS
+                  - Or you install gh (https://cli.github.com), they run `gh auth login`, and you run: bite repo
+                """)
+            return false
+        }
+        if !did(run(root, "gh", ["auth", "status"])?) {
+            say("They have to log in to GitHub first, and only they can. Ask them to run this in a terminal, and then run `bite repo` again:\n\n    gh auth login")
+            return false
+        }
+        // So git can use the same login, only in this folder.
+        let _ = git(root, ["config", "credential.https://github.com.helper", "!gh auth git-credential"])?
+        let made = run(root, "gh", ["repo", "create", name.clone(), "--private", "--source", ".", "--push", "--description", "My edits to the web, made with Bite"])?
+        if !did(made) {
+            let _ = git(root, ["remote", "remove", "origin"])?
+            if made.stderr.contains("already exists") {
+                let from = std.sys.Fs.read_text("${at.home}/from")?.trim()
+                let owner = run(root, "gh", ["api", "user", "--jq", ".login"])?.stdout.trim()
+                say("""
+                    They already have a repo called $name, maybe from another computer. Ask them:
+                      - To use the edits in it here too:
+                          mv $root $root.old && curl -fsSL $from/install.sh | sh -s -- --from $owner/$name
+                      - To make another one: bite repo ANOTHER-NAME
+                    """)
+            } else { say("GitHub didn't make it:\n${made.stderr}") }
+            return false
+        }
+    }
+    let from = std.sys.Fs.read_text("${at.home}/from")?.trim()
+    let whole = page(root)?
+    say("""
+        Their edits are in $whole${if which.contains("/") { "" } else { ", and only they can see it" }}. Every build saves there by itself from now on.
+        To have them on another computer, they send this to their AI there:
+
+            Install Bite with my edits. Run this and do what it prints:
+            curl -fsSL $from/install.sh | sh -s -- --from ${whole.replace("https://github.com/", "")}
+        """)
+    true
+}

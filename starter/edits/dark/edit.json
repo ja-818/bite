@@ -1,0 +1,6 @@
+{
+  "title": "Dark mode",
+  "about": "Makes any site dark. Sites that are dark already stay as they are.",
+  "sites": ["*"],
+  "styles": { "ink": "#141416", "midnight": "#0d1526", "coffee": "#1f1814", "blood": "#140809", "contrast": "#000000" }
+}

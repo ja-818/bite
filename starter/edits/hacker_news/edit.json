@@ -1,0 +1,9 @@
+{
+  "title": "Hacker News",
+  "about": "Hacker News you can actually read.",
+  "sites": ["news.ycombinator.com"],
+  "can": {
+    "click": ["[id='up_{n}']", "[id='un_{n}']"],
+    "submit": ["form[action=comment]"]
+  }
+}

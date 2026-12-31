@@ -1,0 +1,111 @@
+/// For edits that draw a page of their own over the original, with blood-web.
+namespace edit
+
+/// What `init` gets: the page as the site sent it, and what the edit kept.
+@derive(Default)
+pub struct Page {
+    pub url: str
+    /// `system`, `light` or `dark`.
+    pub theme: str
+    pub html: str
+    pub saved: Vec<Saved>
+}
+
+pub fn Page.kept(p: Page, name: str) -> str {
+    for k in 0..p.saved.len() { if p.saved[k].name == name { return p.saved[k].value.clone() } }
+    ""
+}
+
+/// By hand, because the player writes these bytes too (`packed` in drawn.js). Change both together, and
+/// this number with them.
+impl web.Wire for Page {
+    fn schema() -> u64 { 1u64 }
+    fn put(x: Self, mut out: web.WireOut) {
+        out.str(x.url)
+        out.str(x.theme)
+        out.str(x.html)
+        out.u32(x.saved.len().to_u32())
+        for k in 0..x.saved.len() {
+            out.str(x.saved[k].name)
+            out.str(x.saved[k].value)
+        }
+    }
+    fn take(mut src: web.WireIn) -> Self fails { web.WireError } {
+        let page = Page { url: src.str()?, theme: src.str()?, html: src.str()?, saved: [] }
+        for _k in 0u32..src.u32()? { page.saved.push(Saved { name: src.str()?, value: src.str()? }) }
+        page
+    }
+}
+
+/// What the edit asks of the original page, or of the player. Keep it in your State, ask in `on`, and
+/// draw it once, last.
+@derive(Eq, Show, Default)
+pub struct Asks { priv list: Vec<Vec<str>> }
+
+/// Presses something on the original page. edit.json says what it may.
+pub fn Asks.click(mut a: Asks, selector: str) { a.list.push(["click", "", selector.clone()]) }
+
+/// Writes in a form on the original page and sends it. Only after the person pressed your own button.
+pub fn Asks.submit(mut a: Asks, form: str, field: str, value: str) { a.list.push(["submit", form.clone(), field.clone(), value.clone()]) }
+
+/// Scrolls to the next match in what you drew.
+pub fn Asks.next(mut a: Asks, selector: str) { a.list.push(["next", selector.clone()]) }
+
+/// Scrolls to what you drew, unless it's on screen already.
+pub fn Asks.show(mut a: Asks, selector: str) { a.list.push(["show", selector.clone()]) }
+
+/// Sets the theme everywhere: `system`, `light` or `dark`.
+pub fn Asks.theme(mut a: Asks, theme: str) { a.list.push(["theme", theme.clone()]) }
+
+/// Turns the edit off on this site.
+pub fn Asks.off(mut a: Asks) { a.list.push(["off"]) }
+
+/// What was asked for, one line each, for tests: `next .top`.
+pub fn Asks.said(a: Asks) -> str {
+    let lines: Vec<str> = []
+    for k in 0..a.list.len() { lines.push(std.text.join(a.list[k], " ")) }
+    std.text.join(lines, "\n")
+}
+
+/// Nobody sees this. The player reads the asks from it, each one once. It's also how Blood's changes get
+/// in: the player fires a `change` here, and blood-web takes the answer that came for it.
+pub fn Asks.draw<M: std.Storable>(a: Asks, mut v: web.View<M>) {
+    v.div(id: "asks", hidden: true) { v =>
+        v.on(web.CHANGE) { _e => .None }
+        for k in 0..a.list.len() { draw_ask(a.list[k], mut v) }
+    }
+}
+
+priv fn draw_ask<M: std.Storable>(ask: Vec<str>, mut v: web.View<M>) {
+    v.p { v => for k in 0..ask.len() { draw_word(ask[k], mut v) } }
+}
+
+priv fn draw_word<M: std.Storable>(word: str, mut v: web.View<M>) { v.span { v => v.text(word) } }
+
+/// Draws a piece of the original page inside yours. Only text and safe links come through: no scripts,
+/// styles, classes, images or event handlers.
+pub fn Doc.draw<M: std.Storable>(d: Doc, node: u64, mut v: web.View<M>) {
+    if d.is_text(node) { return v.text(d.text(node)) }
+    let tag = d.tag(node)
+    match tag {
+        "a" => {
+            let href = d.attr(node, "href")
+            if !web.is_safe_url(href) { return d.draw_inside(node, mut v) }
+            v.link(href) { v =>
+                v.attr("rel", "nofollow noopener")
+                d.draw_inside(node, mut v)
+            }
+        }
+        "br" => v.leaf("br"),
+        "p" | "i" | "em" | "b" | "strong" | "u" | "s" | "code" | "pre" | "blockquote" | "ul" | "ol" | "li" | "sup" | "sub" => {
+            v.el(tag) { v => d.draw_inside(node, mut v) }
+        }
+        _ => d.draw_inside(node, mut v),
+    }
+}
+
+/// The same, for everything inside `node` but not `node` itself.
+pub fn Doc.draw_inside<M: std.Storable>(d: Doc, node: u64, mut v: web.View<M>) {
+    let kids = d.children(node)
+    for k in 0..kids.len() { d.draw(kids[k], mut v) }
+}

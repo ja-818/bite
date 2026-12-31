@@ -1,0 +1,39 @@
+<!doctype html><html lang="en"><head><meta charset="utf-8"><title>The Quiet Tide</title>
+<style>
+/* A plain article, the way blogs were written before variables. */
+body { margin: 0; background: #fff; color: #222; font: 19px/1.65 Georgia, serif }
+header { border-bottom: 1px solid #e5e5e5; padding: 14px 24px; display: flex; gap: 24px; align-items: center; font: 15px sans-serif }
+header b { font: bold 20px Georgia, serif; color: #000 }
+header a { color: #555; text-decoration: none }
+header .join { margin-left: auto; background: #111; color: #fff; padding: 8px 14px; border-radius: 99px }
+main { max-width: 680px; margin: 0 auto; padding: 36px 20px }
+h1 { font-size: 42px; line-height: 1.1; margin: 0 0 12px; color: #111 }
+h2 { font-size: 26px; color: #1a1a1a }
+.by { color: #6b6b6b; font: 15px sans-serif; border-bottom: 1px solid #eee; padding-bottom: 18px }
+a { color: #0645ad } a:visited { color: #0b0080 }
+blockquote { margin: 24px 0; padding: 4px 20px; border-left: 4px solid #c0392b; color: #444; font-style: italic }
+pre { background: #1e1e1e; color: #d4d4d4; padding: 16px; border-radius: 6px; font: 14px/1.5 monospace }
+pre .k { color: #569cd6 } pre .s { color: #ce9178 } pre .c { color: #6a9955 }
+code.in { background: #f3f3f3; color: #c7254e; padding: 2px 5px; border-radius: 4px; font-size: 15px }
+kbd { border: 1px solid #ccc; border-bottom-color: #999; border-radius: 4px; background: #fafafa; padding: 1px 6px; font: 13px monospace; box-shadow: inset 0 -1px 0 #bbb }
+.note { background: #fff8e1; border: 1px solid #ffe082; color: #5d4037; padding: 12px 16px; border-radius: 6px; font: 16px/1.5 sans-serif }
+.warn { background: #fdecea; color: #611a15; padding: 12px 16px; margin-top: 12px; font: 16px/1.5 sans-serif }
+mark { background: #ffeb3b }
+table { border-collapse: collapse; width: 100%; font: 15px sans-serif; margin: 20px 0 }
+th { background: #f0f0f0; text-align: left } th, td { border: 1px solid #ddd; padding: 8px 10px }
+tr:nth-child(even) td { background: #fafafa }
+figure { margin: 24px 0 } figcaption { color: #757575; font: 14px sans-serif }
+footer { background: #222; color: #bbb; padding: 28px 24px; font: 15px sans-serif } footer a { color: #fff } footer hr { border: 0; border-top: 1px solid #444 }
+</style></head><body>
+<header><b>Harbor Notes</b><a href="#">Essays</a><a href="#">Letters</a><a href="#" class="join">Join</a></header>
+<main><h1>The quiet tide at Pellan Bay</h1><p class="by">By Orla Finch, 9 minutes</p>
+<p>Every morning the ferry leaves without a sound. I asked <a href="#one">the harbor keeper</a> why, and they only pointed at the water, <mark>which was perfectly still</mark>.</p>
+<blockquote>You don't wait for the tide here. It waits for you.</blockquote>
+<h2>How to read the chart</h2>
+<p>Press <kbd>T</kbd> to turn the chart, or call <code class="in">tide(day)</code> from the old terminal:</p>
+<pre><span class="c">// high water, in minutes</span>
+<span class="k">let</span> high = tide(<span class="s">"monday"</span>) + 42</pre>
+<p class="note">The bay is closed to boats in the first week of March.</p><p class="warn">Never cross the sandbar after noon.</p>
+<table><tr><th>Day</th><th>High</th><th>Low</th></tr><tr><td>Monday</td><td>06:12</td><td>12:31</td></tr><tr><td>Tuesday</td><td>06:58</td><td>13:15</td></tr><tr><td>Wednesday</td><td>07:40</td><td>13:59</td></tr></table>
+<figure><img alt="" width="640" height="220" src="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 640 220'%3E%3Crect width='640' height='220' fill='%23bfe3f5'/%3E%3Ccircle cx='500' cy='60' r='30' fill='%23fff3c4'/%3E%3Cpath d='M0 140 Q160 110 320 140 T640 140 V220 H0z' fill='%233d84a8'/%3E%3C/svg%3E"><figcaption>Pellan Bay from the north pier</figcaption></figure>
+</main><footer>Harbor Notes, made up for a test. <a href="#">About</a><hr>No boats were harmed.</footer></body></html>

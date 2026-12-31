@@ -1,0 +1,119 @@
+/// What every page has: the bar on top, the links at the end, and the small pieces they're made of.
+/// Styles are in style.css.
+namespace hacker_news
+
+pub fn draw(s: State, mut v: web.View<Msg>) {
+    if s.kind == .Unknown { return }
+    v.div(class: "page") { v =>
+        top_bar(s, mut v)
+        v.main { v =>
+            match s.kind {
+                .Unknown => {}
+                .Stories => draw_stories(s, mut v),
+                .Remarks => draw_remarks(s, mut v),
+                .Thread => draw_thread(s, mut v),
+                .Person => draw_person(s, mut v),
+                .Reading => draw_reading(s, mut v),
+                .Lists => draw_lists(s, mut v),
+            }
+        }
+        if s.kind == .Thread { return }
+        v.footer(class: "foot") { v =>
+            link("Submit", "submit", mut v)
+            link("New comments", "newcomments", mut v)
+            link("Lists", "lists", mut v)
+            link("Guidelines", "newsguidelines.html", mut v)
+            link("FAQ", "newsfaq.html", mut v)
+            link("Search", "https://hn.algolia.com/", mut v)
+        }
+    }
+    s.asks.draw(mut v)
+}
+
+priv fn top_bar(s: State, mut v: web.View<Msg>) {
+    let here = if s.kind == .Stories { s.here.clone() } else { "none" }
+    v.header(class: "bar") { v =>
+        v.link("news", class: "name") { v => v.text("Hacker News") }
+        v.nav(class: "tabs") { v =>
+            tab("Top", "news", here.is_empty(), mut v)
+            tab("New", "newest", here == "newest", mut v)
+            tab("Past", "front", here == "front", mut v)
+            tab("Ask", "ask", here == "ask" || here == "asknew", mut v)
+            tab("Show", "show", here == "show" || here == "shownew", mut v)
+            tab("Jobs", "jobs", here == "jobs", mut v)
+        }
+        v.div(class: "end") { v =>
+            // Which one is on comes from the page itself, so it's right on every open tab.
+            v.div(class: "themes", role: "group", label: "Theme") { v =>
+                theme("system", "Same as your system", .System, "M3 2.6h10a1.2 1.2 0 0 1 1.2 1.2v6.4a1.2 1.2 0 0 1-1.2 1.2H3a1.2 1.2 0 0 1-1.2-1.2V3.8A1.2 1.2 0 0 1 3 2.6zM5.5 14h5", mut v)
+                theme("light", "Light", .Light, "M11 8a3 3 0 1 1-6 0 3 3 0 0 1 6 0zM8 1v1.6M8 13.4V15M1 8h1.6M13.4 8H15M3 3l1.2 1.2M11.8 11.8 13 13M3 13l1.2-1.2M11.8 4.2 13 3", mut v)
+                theme("dark", "Dark", .Dark, "M13.6 9.8A6 6 0 0 1 6.2 2.4a6 6 0 1 0 7.4 7.4z", mut v)
+            }
+            if !s.account.href.is_empty() { link(if s.account.label.is_empty() { "Log in" } else { s.account.label.clone() }, s.account.href, mut v) }
+        }
+    }
+}
+
+pub fn tab(label: str, href: str, here: bool, mut v: web.View<Msg>) {
+    v.link(href) { v =>
+        if here { v.aria(.Current("page")) }
+        v.text(label)
+    }
+}
+
+priv fn theme(name: str, label: str, theme: Theme, path: str, mut v: web.View<Msg>) {
+    v.el("button", class: name, title: label, label: label) { v =>
+        v.attr("type", "button")
+        v.on_click(.Wear(theme))
+        icon("0 0 16 16", path, mut v)
+    }
+}
+
+pub fn icon(box: str, path: str, mut v: web.View<Msg>) {
+    v.el("svg", decorative: true) { v =>
+        v.attr("viewBox", box)
+        v.el("path") { v => v.attr("d", path) }
+    }
+}
+
+pub fn link(label: str, href: str, mut v: web.View<Msg>) { v.link(href) { v => v.text(label) } }
+
+/// The big link at the end of a page that goes on.
+pub fn next_page(label: str, href: str, mut v: web.View<Msg>) {
+    if !href.is_empty() { v.link(href, class: "wide") { v => v.text(label) } }
+}
+
+pub fn quiet_button(label: str, move msg: Msg, mut v: web.View<Msg>) {
+    v.button("", label, move msg)
+}
+
+/// The arrow, with what it's worth under it.
+pub fn vote_button(voted: bool, points: str, move msg: Msg, mut v: web.View<Msg>) {
+    let label = if points.is_empty() { "Upvote" } else { "Upvote, $points points" }
+    v.el("button", class: if voted { "vote on" } else { "vote" }, label: label) { v =>
+        v.attr("type", "button")
+        v.aria(.Pressed(voted))
+        v.on_click(msg.clone())
+        icon("0 0 12 8", "M6 .8 11.2 7.2H.8z", mut v)
+        if !points.is_empty() { v.text(points) }
+    }
+}
+
+/// Facts in a line. style.css puts a dot between them.
+pub fn fact(label: str, mut v: web.View<Msg>) {
+    if !label.is_empty() { v.span { v => v.text(label) } }
+}
+
+pub fn fact_link(label: str, href: str, mut v: web.View<Msg>) {
+    if !label.is_empty() { link(label, href, mut v) }
+}
+
+/// The words Hacker News uses for what you can do, as links.
+pub fn draw_acts(acts: Vec<Link>, mut v: web.View<Msg>) {
+    for k in 0..acts.len() { link(capital(acts[k].label), acts[k].href, mut v) }
+}
+
+pub fn capital(word: str) -> str {
+    if word.is_empty() { return "" }
+    "${word[0u64..1u64].upper()}${word[1u64..word.len()]}"
+}

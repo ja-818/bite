@@ -1,0 +1,91 @@
+namespace hacker_news
+
+priv fn page(url: str, html: str) -> edit.Page { edit.Page { url: url.clone(), theme: "system", html: html.clone(), saved: [] } }
+
+/// A tiny page with one comment per `(id, depth)`.
+priv fn thread(rows: [(u64, u64)]) -> State {
+    let html = "<table class=\"fatitem\"><tr class=\"athing submission\" id=\"1\"><td><span class=\"titleline\"><a href=\"https://a.b/\">Title</a></span></td></tr><tr><td><span class=\"score\">7 points</span> <a href=\"user?id=ana\">ana</a> <span class=\"age\">2 days ago</span></td></tr></table>"
+    for (id, depth) in rows {
+        html.push("<tr class=\"athing comtr\" id=\"$id\"><td class=\"ind\" indent=\"$depth\"></td><td><a href=\"user?id=ana\">ana</a><div class=\"comment\"><div class=\"commtext c00\">Text $id</div></div></td></tr>")
+    }
+    start(page("https://news.ycombinator.com/item?id=1", html))
+}
+
+priv fn text(html: str) -> str {
+    let d = edit.Doc.parse(html.clone())
+    web.render_html { v => draw_text(d, d.first(edit.ROOT, "div") ?? edit.ROOT, mut v) }
+}
+
+test "replies end where the next comment isn't deeper" {
+    let s = thread([(10, 0), (11, 1), (12, 2), (13, 1), (14, 0), (15, 3), (16, 0)])
+    assert s.comments[0].end == 4u64
+    assert s.comments[1].end == 3u64
+    assert s.comments[2].end == 3u64
+    assert s.comments[3].end == 4u64
+    assert s.comments[4].end == 6u64
+    assert s.comments[6].end == 7u64
+}
+
+test "reads the story" {
+    let s = thread([])
+    let .Some(story) = s.story else { assert false; return }
+    assert story.title == "Title"
+    assert story.points == "7"
+    assert story.age == "2d ago"
+    assert !story.can_vote
+    assert s.about is .None
+    assert !s.can_write
+}
+
+test "knows a page by its address" {
+    assert place("https://news.ycombinator.com/") == ""
+    assert place("https://news.ycombinator.com/news?p=2") == ""
+    assert place("https://news.ycombinator.com/?p=2") == ""
+    assert place("https://news.ycombinator.com/newest#1") == "newest"
+    assert asked_for("https://news.ycombinator.com/user?id=ana&x=1#top", "id") == "ana"
+    assert asked_for("https://news.ycombinator.com/user", "id") == ""
+}
+
+test "leaves pages with a form it doesn't draw alone" {
+    let url = "https://news.ycombinator.com/item?id=1"
+    let item = "<table class=\"fatitem\"><tr class=\"athing\" id=\"1\"><td><div class=\"comment\">Hi</div></td></tr></table>"
+    assert start(page(url, item)).kind == .Thread
+    assert start(page(url, "$item<form method=\"post\" action=\"comment\"></form>")).kind == .Thread
+    assert start(page(url, "$item<form method=\"post\" action=\"/xedit\"></form>")).kind == .Unknown
+    assert start(page("https://news.ycombinator.com/login", "<form method=\"post\"></form>")).kind == .Unknown
+    assert start(page("https://news.ycombinator.com/item?id=2", "No such item.")).kind == .Unknown
+}
+
+test "words" {
+    assert capital("un-favorite") == "Un-favorite"
+    assert capital("") == ""
+}
+
+test "short ages" {
+    assert short_age("16 hours ago") == "16h ago"
+    assert short_age("1 minute ago") == "1m ago"
+    assert short_age("0 minutes ago") == "now"
+    assert short_age("on March 1, 2008") == "on March 1, 2008"
+    assert short_age("") == ""
+}
+
+test "paragraphs, quotes and code" {
+    assert text("<div>one <i>two</i><p>three</p></div>") == "<p>one <i>two</i></p><p>three</p>"
+    assert text("<div>&gt;&gt; old words<p>mine</p></div>") == "<blockquote>old words</blockquote><p>mine</p>"
+    assert text("<div><p><pre><code>a  b</code></pre></p></div>").contains("<pre><code>a  b</code></pre>")
+    assert text("<div></div>") == ""
+}
+
+test "voting, moving and folding ask the page" {
+    let s = thread([(10, 0), (11, 1), (12, 0)])
+    let cmds = web.Cmds.new<Msg>()
+    on(mut s, .Vote(1u64), mut cmds)
+    on(mut s, .Vote(1u64), mut cmds)
+    on(mut s, .Next, mut cmds)
+    on(mut s, .Fold(0u64), mut cmds)
+    on(mut s, .Post("  "), mut cmds)
+    on(mut s, .Post("Hi\nthere "), mut cmds)
+    on(mut s, .Wear(.Dark), mut cmds)
+    assert s.asks.said() == "click  [id='up_11']\nclick  [id='un_11']\nnext .top\nshow #h10\nsubmit form[action=comment] text Hi\nthere\ntheme dark"
+    assert s.comments[0].folded
+}

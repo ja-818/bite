@@ -1,0 +1,23 @@
+/// The looks to pick from. To add one, add a line here and its name to `edit.json`.
+namespace dark
+
+/// `back` is the page, `text` is what you read, `accent` marks selected text and checked boxes.
+/// Everything else (cards, borders, links, badges) is worked out between `back` and `text`.
+pub struct Style { name: str, back: u32, text: u32, accent: u32 }
+
+pub fn styles() -> Vec<Style> {
+    [
+        Style { name: "ink", back: 0x141416, text: 0xe6e6e8, accent: 0x5b8def },
+        Style { name: "midnight", back: 0x0d1526, text: 0xdbe4f3, accent: 0x5c8dff },
+        Style { name: "coffee", back: 0x1f1814, text: 0xe8dbc8, accent: 0xc98a4b },
+        Style { name: "blood", back: 0x140809, text: 0xf0dfdd, accent: 0xff5263 },
+        Style { name: "contrast", back: 0x000000, text: 0xffffff, accent: 0xffd400 },
+    ]
+}
+
+/// The style with that name, or the first one.
+pub fn style(name: str) -> Style {
+    let all = styles()
+    let at = all.find_index({ s => s.name == name }) ?? 0
+    all[at].clone()
+}

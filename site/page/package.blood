@@ -1,0 +1,10 @@
+/// The landing page. `blood run page` in site/ puts it in site/out.
+Package {
+    name: "page"
+    entry: "page.main"
+    caps: [.Fs, .Stdio, .Env]
+    deps: [
+        Dep { name: "web", source: .Git { url: "https://github.com/anomalyco/blood-web", rev: "d5d25260af615e9b89a0fa253ca4464e964dcb0c", path: "pkg/web" } }
+        Dep { name: "web.build", source: .Git { url: "https://github.com/anomalyco/blood-web", rev: "d5d25260af615e9b89a0fa253ca4464e964dcb0c", path: "pkg/web/build" }, caps: [.Fs, .Stdio] }
+    ]
+}

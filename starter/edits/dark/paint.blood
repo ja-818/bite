@@ -1,0 +1,318 @@
+/// Recolors a site: reads its CSS and writes the same rules again with only their colors, changed for a
+/// dark style. The result goes after the site's own CSS, so the cascade picks the same winners as before.
+///
+/// That only works if every rule that sets a color is written again, even `transparent` or `inherit`: left
+/// out, it would lose to a rule it used to beat. For the same reason a shorthand like `border` becomes
+/// `border-color`, so a width or an image set elsewhere is left alone.
+///
+/// The site's own variables stay as they are. Next to `--x` go `--tfb-x`, `--tft-x` and `--tfe-x`: the same
+/// color as a back, as text and as an edge. `background: var(--x)` then asks for the first one, and gets
+/// `--x` itself when it holds no color.
+namespace dark
+
+priv struct Painter {
+    out: std.bytes.Bytes
+    pal: Palette
+    /// Colors and variables found so far. A value that adds none has nothing to recolor.
+    colors: u64
+    vars: u64
+    /// The site gives the page itself a back, so ours isn't needed.
+    page: bool
+    /// The variables that hold a gradient, like `--glow`.
+    gradients: Vec<str>
+    /// Colors already placed: a site repeats a few hundred thousands of times.
+    placed: Vec<Placed>
+}
+
+@derive(Copy)
+priv struct Placed { color: u64, rgb: u32 }
+
+/// A block being read. It's written as it opens, and taken out again if nothing was painted in it.
+@derive(Copy)
+priv struct Block {
+    at: u64
+    body: u64
+    /// Its rules must win over what the page writes straight on an element.
+    inline: bool
+    /// Where its start is in the site's CSS.
+    from: u64
+    to: u64
+    /// Keyframes replace the ones with the same name, so they're written whole, or not at all.
+    frames: bool
+    colors: u64
+}
+
+/// The CSS that makes a site dark, to put after the site's own.
+pub fn paint(css: str, style: str) -> str {
+    let s = dark.style(style)
+    let p = Painter { out: std.bytes.Bytes.with_capacity(css.len() / 2 + 1024), pal: Palette.of(s), colors: 0, vars: 0, page: false, gradients: gradients_in(css), placed: std.Vec.filled(1024, Placed { color: 0, rgb: 0 }) }
+    let text = hex(s.text)
+    let accent = hex(s.accent)
+    // `:where` weighs nothing, so anything the site says about its page wins. `color-scheme` is what makes
+    // the browser draw dark fields, buttons and scrollbars.
+    p.out.push_str(":where(html){color-scheme:dark !important;color:$text;accent-color:$accent}\n")
+    p.out.push_str("::selection{background-color:${accent}80;color:$text}\n")
+    // The one light element the browser draws no matter what.
+    p.out.push_str(":where(mark){background-color:${hex(p.pal.place(Lab.from_rgb(0xffff00), 1.0, .Back, true).to_rgb())};color:$text}\n")
+    p.sheet(css)
+    if !p.page { p.out.push_str(":where(html){background-color:${hex(s.back)}}\n") }
+    p.out.into_str_lossy()
+}
+
+/// A use may come before the variable it asks for, so these are found first.
+priv fn gradients_in(css: str) -> Vec<str> {
+    let b: [u8] = css
+    let out: Vec<str> = []
+    let seen: u64 = 0
+    while true {
+        let at = std.text.find_from(css, "gradient(", seen) catch { NotFound => break }
+        let from = at
+        while from > seen && b[from - 1] != ';' && b[from - 1] != '{' && b[from - 1] != '}' { from -= 1 }
+        let line = css[from..at].trim_view()
+        if line.starts_with("--") {
+            let name = line[0..word_end(line, 0)]
+            if !out.any({ x => x == name }) { out.push(name.clone()) }
+        }
+        seen = at + 9
+    }
+    out
+}
+
+priv fn hex(rgb: u32) -> str {
+    let out = std.bytes.Bytes.new()
+    push_hex(mut out, rgb, 6)
+    out.into_str_lossy()
+}
+
+priv fn push_hex(mut out: std.bytes.Bytes, n: u32, digits: u32) {
+    out.push_byte('#')
+    for i in 0..digits {
+        let d = ((n >> ((digits - 1 - i) * 4)) & 15).to_u8()
+        out.push_byte(if d < 10 { '0' + d } else { 'a' + (d - 10) })
+    }
+}
+
+/// Walks the sheet once. What came since the last `{`, `}` or `;` is a rule's start or a declaration.
+priv fn Painter.sheet(mut p: Painter, css: str) {
+    let b: [u8] = css
+    let n = b.len()
+    let open: Vec<Block> = []
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < n {
+        let c = b[i]
+        // Nearly every byte is a letter, and none of these is.
+        if c >= 'a' && c <= 'z' {
+            i += 1
+            continue
+        }
+        match c {
+            '"' | '\'' => { i = string_end(b, i) }
+            '(' => { i = close_of(b, i) }
+            '\\' => { i += 2 }
+            '/' if i + 1 < n && b[i + 1] == '*' => {
+                let end = std.text.find_from(css, "*/", i + 2) catch { NotFound => n }
+                i = std.num.min(end + 2, n)
+                // A comment before a rule or a declaration isn't part of it.
+                if css[from..i].trim_view().starts_with("/*") { from = i }
+            }
+            ';' => {
+                p.line(css, from, i, open)
+                i += 1
+                from = i
+            }
+            '{' => {
+                if skipped(css[from..i].trim_view()) { i = block_end(b, i + 1) } else {
+                    p.open(css, from, i, mut open)
+                    i += 1
+                }
+                from = i
+            }
+            '}' => {
+                p.line(css, from, i, open)
+                p.close(mut open)
+                i += 1
+                from = i
+            }
+            _ => { i += 1 }
+        }
+    }
+    while open.len() > 0 { p.close(mut open) }
+}
+
+/// Blocks with no colors to change, or that don't show on a screen. An address in a rule's start could be
+/// loaded again, so those go too.
+priv fn skipped(start: str) -> bool {
+    if start.contains("url(") { return true }
+    if !start.starts_with("@") { return false }
+    if start.starts_with("@media") { return start.starts_with("@media print") }
+    !(start.starts_with("@supports") || start.starts_with("@layer") || start.starts_with("@container") || start.starts_with("@scope") || start.starts_with("@starting-style") || is_frames(start))
+}
+
+priv fn is_frames(start: str) -> bool { start.starts_with("@keyframes") || start.starts_with("@-webkit-keyframes") }
+
+priv fn Painter.open(mut p: Painter, css: str, from: u64, to: u64, mut open: Vec<Block>) {
+    let start = css[from..to].trim_view()
+    let frames = is_frames(start) || (open.len() > 0 && open[open.len() - 1].frames)
+    let at = p.out.len()
+    p.out.push_str(start)
+    p.out.push_byte('{')
+    open.push(Block { at, body: p.out.len(), inline: start.starts_with("[data-bite-s="), from, to, frames, colors: p.colors })
+}
+
+priv fn Painter.close(mut p: Painter, mut open: Vec<Block>) {
+    let block = open.pop() catch { NotFound => return }
+    if p.out.len() == block.body || (block.frames && p.colors == block.colors) {
+        p.out.truncate(block.at)
+    } else {
+        p.out.push_str("}\n")
+    }
+}
+
+/// Whether a selector is for the page itself: `html`, `body` or `:root`.
+priv fn is_page(selector: str) -> bool {
+    for one in selector.split(",") {
+        let last = one.trim_view()
+        let named = last.starts_with("body") || last.starts_with("html") || last.starts_with(":root")
+        if named && (!last.contains(" ") || last.ends_with("body")) { return true }
+    }
+    false
+}
+
+/// One `name: value`, if it's a declaration inside a block.
+priv fn Painter.line(mut p: Painter, css: str, from: u64, to: u64, open: Vec<Block>) {
+    if open.is_empty() { return }
+    let block = open[open.len() - 1]
+    let said = css[from..to]
+    let colon = std.text.find(said, ":") catch { NotFound => return }
+    let name = said[0..colon].trim_view()
+    if name.len() == 0 { return }
+    let role = role_of(name)
+    let own = name.starts_with("--")
+    if role is .None && !own && !block.frames { return }
+    let value = said[colon + 1..said.len()].trim_view()
+    if block.frames { return p.frame_line(name, value) }
+    let important = value.ends_with("important")
+    if important { value = value[0..std.text.rfind(value, "!") catch { NotFound => value.len() }].trim_view() }
+    let sure = important || block.inline
+    if own { return p.variable(name, value, sure) }
+    let .Some(role) = role else { return }
+    // Chrome leaves these empty when a rule sets `border: var(--x)` and then changes a part of it.
+    if value.is_empty() && name.ends_with("-color") { value = if role == .Back { "#fff" } else { "#ddd" } }
+    if role == .Back {
+        let before = p.colors + p.vars
+        // An icon cut out of its back with a mask is drawn by its back's color.
+        let end = std.text.find_from(css, "}", block.to) catch { NotFound => css.len() }
+        if css[block.to..end].contains("mask") { role = .Text }
+        if name == "background-color" { p.put(name, "", value, role, sure) } else { p.back(name, value, role, sure) }
+        if !p.page && p.colors + p.vars > before { p.page = is_page(css[block.from..block.to]) }
+        return
+    }
+    if name.ends_with("color") || name.ends_with("shadow") || name == "fill" || name == "stroke" { return p.put(name, "", value, role, sure) }
+    // A shorthand: `border: 1px solid #ddd`. With only `var(--border)` there's no telling what's in it.
+    let .Some(color) = color_in(value) else { return }
+    if value.starts_with("var(") && close_of(value, 3) == value.len() { return p.put(name, "", value, role, sure) }
+    p.put(name, "-color", value[color.0..color.1], role, sure)
+}
+
+/// What a property's color is for, if it has one.
+priv fn role_of(name: str) -> Option<Role> {
+    // Most properties have none, and their first letter says so.
+    match name.byte(0) { 'b' | 'c' | 'o' | 't' | 'f' | 's' | 'a' | '-' => {}, _ => return .None }
+    match name {
+        "color" | "fill" | "stroke" | "caret-color" | "accent-color" | "text-decoration" | "text-decoration-color" | "text-emphasis-color" => .Some(.Text)
+        "-webkit-text-fill-color" | "-webkit-text-stroke" | "-webkit-text-stroke-color" => .Some(.Text)
+        "background" | "background-color" | "background-image" => .Some(.Back)
+        "box-shadow" | "text-shadow" => .Some(.Shadow)
+        "border" | "border-top" | "border-right" | "border-bottom" | "border-left" | "border-block" | "border-inline" => .Some(.Edge)
+        "border-block-start" | "border-block-end" | "border-inline-start" | "border-inline-end" => .Some(.Edge)
+        "outline" | "outline-color" | "column-rule" | "column-rule-color" => .Some(.Edge)
+        _ => if name.starts_with("border-") && name.ends_with("-color") { .Some(.Edge) } else { .None }
+    }
+}
+
+priv fn Painter.put(mut p: Painter, name: str, more: str, value: str, role: Role, sure: bool) {
+    p.out.push_str(name)
+    p.out.push_str(more)
+    p.out.push_byte(':')
+    push_value(mut p, value, role, 0)
+    p.out.push_str(if sure { " !important;" } else { ";" })
+}
+
+/// A background's color and gradients, each on its own. Photos stay where they are, and so do the shades
+/// laid over them.
+priv fn Painter.back(mut p: Painter, name: str, value: str, role: Role, sure: bool) {
+    let shade = value.contains("gradient(") && !value.contains("url(") && !value.contains("image-set(")
+    if shade {
+        // Letters cut out of a gradient are text.
+        let drawn = if value.ends_with("text") { Role.Text } else { role }
+        p.out.push_str("background-image:")
+        let first = true
+        for layer in layers(value) {
+            if !first { p.out.push_byte(',') }
+            first = false
+            let one = value[layer.0..layer.1]
+            let at = gradient_in(one)
+            if at.0 == at.1 { p.out.push_str("none") } else { push_value(mut p, one[at.0..at.1], drawn, 0) }
+        }
+        p.out.push_str(if sure { " !important;" } else { ";" })
+    }
+    if name == "background-image" {
+        if p.holds_gradient(value) { p.put(name, "", value, role, sure) }
+        return
+    }
+    if p.holds_gradient(value) { return p.put(name, "", value, role, sure) }
+    match color_in(value) {
+        .Some(c) => p.put(name, "-color", value[c.0..c.1], role, sure)
+        .None => p.put(name, "-color", if is_wide(value) { value } else { "transparent" }, role, sure)
+    }
+}
+
+/// Whether a value is only `var(--glow)`, and there's a gradient in it.
+priv fn Painter.holds_gradient(p: Painter, value: str) -> bool {
+    if !value.starts_with("var(--") || value.contains("url(") { return false }
+    let name = value[4..word_end(value, 4)]
+    p.gradients.any({ x => x == name })
+}
+
+/// Words that work for every property.
+priv fn is_wide(value: str) -> bool {
+    match value { "inherit" | "initial" | "unset" | "revert" | "revert-layer" => true, _ => false }
+}
+
+/// Writes a variable again for each use its color may have.
+priv fn Painter.variable(mut p: Painter, name: str, value: str, sure: bool) {
+    if value.contains("url(") { return }
+    let shadow = name.contains("shadow")
+    let roles: [Role; 3] = [if shadow { .Shadow } else { .Back }, .Text, .Edge]
+    let wide = is_wide(value)
+    for i in 0u64..(if shadow { 1 } else { 3 }) {
+        let at = p.out.len()
+        let colors = p.colors
+        let vars = p.vars
+        p.out.push_str(prefix(roles[i]))
+        p.put(name[1..name.len()], "", value, roles[i], sure)
+        // A number worked out from other variables isn't a color.
+        if p.colors == colors && !wide && (p.vars == vars || value.contains("calc(")) {
+            p.out.truncate(at)
+            return
+        }
+    }
+}
+
+priv fn prefix(role: Role) -> str {
+    match role { .Back => "--tfb", .Text => "--tft", .Edge => "--tfe", .Shadow => "--tfs" }
+}
+
+priv fn Painter.frame_line(mut p: Painter, name: str, value: str) {
+    if value.contains("url(") { return }
+    match role_of(name) {
+        .Some(role) => p.put(name, "", value, role, false)
+        .None => {
+            p.out.push_str(name)
+            p.out.push_byte(':')
+            p.out.push_str(value)
+            p.out.push_byte(';')
+        }
+    }
+}

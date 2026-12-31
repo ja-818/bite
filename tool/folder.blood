@@ -1,0 +1,284 @@
+/// The person's folder: what's in every edit, and what the browser gets to know about it.
+namespace tool
+
+/// What an edit may do for the person: press these, fill in these, open pages that start like these.
+@derive(std.Json)
+pub struct Can {
+    pub click: Vec<str> = []
+    pub write: Vec<str> = []
+    pub submit: Vec<str> = []
+    pub open: Vec<str> = []
+}
+
+/// `edit.json`.
+@derive(std.Json)
+pub struct About {
+    pub title: str
+    pub about: str = ""
+    pub sites: Vec<str>
+    pub watch: str = ""
+    pub keys: Vec<str> = []
+    /// Seconds between calls to `tick`.
+    pub every: u32 = 0u32
+    pub can: Can = Can {}
+    /// Dark styles to pick from, and the color of the page in each.
+    pub styles: Option<Map<str, str>>
+}
+
+/// `settings.json`.
+@derive(std.Json)
+pub struct Settings {
+    pub theme: str = "system"
+    pub style: str = "ink"
+    pub off: Vec<str> = []
+}
+
+/// One edit, as the browser sees it.
+@derive(std.Json)
+pub struct Entry {
+    pub name: str
+    pub title: str
+    pub about: str
+    pub sites: Vec<str>
+    pub watch: str
+    pub keys: Vec<str>
+    pub every: u32
+    pub can: Can
+    pub styles: Option<Map<str, str>>
+    /// `live`, `paint`, `draw`, or `style` when it has no code.
+    pub kind: str
+    /// Its own functions: `look`, `tap`, `key`, `tick`.
+    pub has: Vec<str>
+    pub hides: bool
+    /// Pictures and fonts, which the browser gets as they are.
+    pub files: Vec<str>
+    /// Its style.css. An edit that draws its own page loads it from a file instead.
+    pub css: str
+    /// Changes with anything in the edit, and `code` only with what has to be built again.
+    pub hash: str
+    pub code: str
+}
+
+@derive(std.Json)
+pub struct Index {
+    pub stamp: str
+    pub player: str
+    pub settings: Settings
+    pub edits: Vec<Entry>
+}
+
+pub struct Edit {
+    pub entry: Entry
+    pub tests: u64
+}
+
+/// Selectors the library doesn't know. It would find nothing, without a word.
+pub fn odd_selector(source: str) -> Option<str> {
+    for odd in [":not(", ":has(", ":is(", ":nth-", ":first-", ":last-", ":contains("] {
+        for ask in [".text_of(\"", ".attr_of(\"", ".has(\"", ".count(\""] {
+            let from = 0u64
+            while true {
+                let at = std.text.find_from(source, ask, from) catch { NotFound => break }
+                let end = std.text.find_from(source, "\")", at + ask.len()) catch { NotFound => source.len() }
+                if source[at..end].contains(odd) { return .Some(odd.clone()) }
+                from = at + 1u64
+            }
+        }
+    }
+    .None
+}
+
+/// Something in an edit the person's AI has to fix, in words.
+pub struct Problem { pub text: str }
+
+pub fn hash(text: str) -> str { "${std.hash.xxh64(std.bytes.of_str(text), 0u64)}" }
+
+/// A name Blood accepts: small letters, digits and `_`, starting with a letter.
+pub fn good_name(name: str) -> bool {
+    if name.is_empty() || name.byte(0u64) < 'a' || name.byte(0u64) > 'z' { return false }
+    for k in 0..name.len() {
+        let b = name.byte(k)
+        if !((b >= 'a' && b <= 'z') || (b >= '0' && b <= '9') || b == '_') { return false }
+    }
+    name != "edit" && name != "web" && name != "std" // These would hide our own packages.
+}
+
+/// The folders inside `dir`, in order.
+pub fn folders(dir: str) -> Vec<str> needs { std.sys.Fs } {
+    let out: Vec<str> = []
+    let all = std.sys.Fs.list(dir) catch { std.sys.IoError { .. } => [] }
+    for k in 0..all.len() { if all[k].kind is .Dir { out.push(all[k].name.clone()) } }
+    out.sort()
+    out
+}
+
+/// CSS can write any letter as `\\75 `. This is the same text without that.
+priv fn plain(css: str) -> str {
+    let out = ""
+    let k = 0u64
+    while k < css.len() {
+        let b = css.byte(k)
+        if b != '\\' { out.push(css[k..(k + 1u64)]); k += 1u64; continue }
+        k += 1u64
+        let code = 0u32
+        let digits = 0u32
+        while k < css.len() && digits < 6u32 {
+            let d = css.byte(k)
+            let value = if d >= '0' && d <= '9' { d - '0' } else if d >= 'a' && d <= 'f' { d - 'a' + 10u8 } else { 99u8 }
+            if value == 99u8 { break }
+            code = code * 16u32 + value.to_u32()
+            digits += 1u32
+            k += 1u64
+        }
+        if digits == 0u32 { continue } // `\\:` is just `:`, which comes next.
+        if k < css.len() && (css.byte(k) == ' ' || css.byte(k) == '\t' || css.byte(k) == '\n') { k += 1u64 }
+        out.push(if code > 32u32 && code < 127u32 { std.text.from_utf8_lossy([code.to_u8()]) } else { "?" })
+    }
+    out
+}
+
+/// Blood isn't the only thing in an edit that could go online: CSS can load a picture, and its address could
+/// carry what's on the page. So only pictures inside the file itself. It looks everywhere, in comments and in
+/// quotes too, because what counts as one is easy to fake.
+pub fn css_problem(css: str) -> bool {
+    let low = plain(ascii(css).lower()).lower()
+    for way in ["@import", "image-set(", "image(", "src("] { if low.contains(way) { return true } }
+    let parts = low.split("url(")
+    for k in 1..parts.len() {
+        let rest = parts[k].trim()
+        if !(rest.starts_with("data:") || rest.starts_with("\"data:") || rest.starts_with("'data:")) { return true }
+    }
+    false
+}
+
+/// Only what matters to `css_problem`, a byte for a letter.
+priv fn ascii(text: str) -> str {
+    let out: Vec<u8> = []
+    for k in 0..text.len() { let b = text.byte(k); out.push(if b < 128u8 { b } else { '?' }) }
+    std.text.from_utf8_lossy(out)
+}
+
+pub fn read_edit(root: str, name: str, library: str) -> Edit needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed, Problem } {
+    let dir = "$root/edits/$name"
+    if !good_name(name) { fail Problem { text: "edits/$name can't have that name. Use small letters, digits and _, starting with a letter." } }
+    if !std.sys.Fs.exists("$dir/edit.json")? { fail Problem { text: "edits/$name has no edit.json." } }
+    let words = std.sys.Fs.read_text("$dir/edit.json")?
+    let about: About = std.json.decode(words) catch {
+        std.json.Bad { field, expected, .. } => { fail Problem { text: "edits/$name/edit.json isn't right at `${field ?? "the start"}`: it needs $expected. It needs title and sites, and can have about, watch, keys, every and can." } }
+    }
+    let list = std.sys.Fs.list(dir)?
+    let names: Vec<str> = []
+    for k in 0..list.len() {
+        if list[k].kind is .File { names.push(list[k].name.clone()) } else if !(list[k].kind is .Dir) {
+            fail Problem { text: "edits/$name/${list[k].name} is a link to another place. Copy the file here instead." } // The browser would get what it points to.
+        }
+    }
+    for k in 0..about.can.open.len() {
+        let start = about.can.open[k].clone()
+        let parts = start.split("/")
+        if parts.len() < 4u64 || !(parts[0] == "https:" || parts[0] == "http:") || parts[2].is_empty() {
+            fail Problem { text: "edits/$name/edit.json says it can open \"$start\". Write the whole start of the address, with a / after the site, such as \"https://example.com/\"." }
+        }
+    }
+    names.sort()
+    let source = ""
+    let everything = "$library${std.json.encode(about.can)}"
+    let files: Vec<str> = []
+    for k in 0..names.len() {
+        let file = names[k].clone()
+        if file == "package.blood" { continue }
+        if file.ends_with(".blood") {
+            let text = std.sys.Fs.read_text("$dir/$file")?
+            everything.push("\n$file\n$text")
+            if file != "tests.blood" { source.push("\n$text") }
+        } else if file.ends_with(".woff2") || file.ends_with(".png") || file.ends_with(".svg") {
+            files.push(move file)
+        }
+    }
+    let has: Vec<str> = []
+    for what in ["look", "tap", "key", "tick"] { if source.contains("pub fn $what(") { has.push(what.clone()) } }
+    if odd_selector(source) is .Some(odd) { fail Problem { text: "edits/$name reads the item with a selector that has `$odd...)`, which it can't. Use tags, classes, ids and [attributes], and `!item.has(...)` for the rest." } }
+    let kind = if source.contains("pub fn app(") { "draw" } else if source.contains("pub fn paint(") { "paint" } else if has.is_empty() { "style" } else { "live" }
+    if (kind == "draw" || kind == "paint") && name != "dark" && name != "hacker_news" {
+        fail Problem { text: "edits/$name has a `pub fn app` or `pub fn paint`. Only the two edits that come with Bite can draw or color a whole page. Use look, tap, key and tick, or a style.css." }
+    }
+    let css = if std.sys.Fs.exists("$dir/style.css")? { std.sys.Fs.read_text("$dir/style.css")? } else { "" }
+    if css_problem(css) { fail Problem { text: "edits/$name/style.css could load something from the internet, and an edit can't. Take out @import and every url() that isn't data:, and write an id that starts with a digit as [id='1a']." } }
+    if kind == "style" && css.is_empty() { fail Problem { text: "edits/$name does nothing yet. It needs a `pub fn look(item: edit.Item)` in edit.blood, or a style.css." } }
+    if has.contains("look") && about.watch.is_empty() { fail Problem { text: "edits/$name/edit.json needs `watch`: the CSS selector of the things `look` gets, such as \"article\"." } }
+    if has.contains("key") && about.keys.is_empty() { fail Problem { text: "edits/$name/edit.json needs `keys`, such as [\"j\", \"k\"]." } }
+    if has.contains("tick") && about.every == 0u32 { fail Problem { text: "edits/$name/edit.json needs `every`: the seconds between ticks." } }
+    let code = if kind == "style" { "" } else { hash(everything) }
+    let whole = hash("$code${std.json.encode(about)}$css")
+    let About { title, about: line, sites, watch, keys, every, can, styles } = move about
+    Edit {
+        tests: everything.split("\ntest \"").len() - 1u64,
+        entry: Entry {
+            files: move files,
+            name: name.clone(), title: move title, about: move line, sites: move sites, watch: move watch, keys: move keys, every,
+            can: move can, styles: move styles, hides: source.contains("Look.hide("), has: move has,
+            css: if kind == "draw" { "" } else { move css }, kind: move kind, hash: move whole, code: move code,
+        },
+    }
+}
+
+/// The code around an edit that lets the browser call it. It hands the edit only the powers in its
+/// edit.json, so Blood refuses to build one that uses more.
+pub fn glue(entry: Entry) -> str {
+    let name = entry.name
+    let top = "/// Made by bite from edits/$name. Changes here are lost.\nnamespace ${name}_glue\n\n"
+    if entry.kind == "draw" {
+        return """
+            $top@export("bw_call")
+            pub fn bw_call(op: u32, h: u64, arg: u32, input: [u8], mut out: [u8]) -> u64 {
+                web.host.dispatch_bare($name.app(), op, h, arg, input, mut out)
+            }
+            """
+    }
+    if entry.kind == "paint" {
+        return """
+            $top@export("edit_call")
+            pub fn edit_call(input: [u8], mut out: [u8]) -> u32 {
+                let text = std.text.from_utf8_lossy(input)
+                let cut = std.text.find(text, "\\n") catch { NotFound => 0u64 }
+                edit.answer($name.paint(text[(cut + 1u64)..text.len()], text[0u64..cut]), mut out)
+            }
+            """
+    }
+    let layers = "edit.Look.Live(to), edit.Keep.Live(run.kept, to)"
+    if !entry.can.click.is_empty() { layers.push(", edit.Click.Live(to)") }
+    if !entry.can.write.is_empty() { layers.push(", edit.Write.Live(to)") }
+    if !entry.can.open.is_empty() { layers.push(", edit.Open.Live(to)") }
+    let arms = ""
+    if entry.has.contains("look") { arms.push("            \"look\" => { for k in 0..run.items.len() { $name.look(run.items[k]) } }\n") }
+    if entry.has.contains("tap") { arms.push("            \"tap\" => { if !run.items.is_empty() { $name.tap(run.name, run.items[0u64]) } }\n") }
+    if entry.has.contains("key") { arms.push("            \"key\" => { $name.key(run.name, run.item()) }\n") }
+    if entry.has.contains("tick") { arms.push("            \"tick\" => { $name.tick() }\n") }
+    """
+        $top@export("edit_call")
+        pub fn edit_call(input: [u8], mut out: [u8]) -> u32 {
+            let run = edit.Run.read(input)
+            let to = edit.outbox()
+            provide { $layers } {
+                match run.what {
+        $arms            _ => {}
+                }
+            }
+            edit.reply(move to, mut out)
+        }
+        """
+}
+
+priv const WEB: str = ", Dep { name: \"web\", source: .Git { url: \"https://github.com/anomalyco/blood-web\", rev: \"d5d25260af615e9b89a0fa253ca4464e964dcb0c\", path: \"pkg/web\" }, caps: [] }"
+
+/// An edit's own package.blood. It can only use our library, and its tests can't touch the computer. Nobody else
+/// gets to write this file: it could ask for more.
+pub fn package_of(entry: Entry) -> str {
+    "Package { name: \"${entry.name}\", version: \"0.1.0\", deps: [Dep { name: \"edit\", caps: [] }${if entry.kind == "draw" { WEB } else { "" }}], caps: [], test_caps: [] }\n"
+}
+
+pub fn glue_package(entry: Entry) -> str {
+    let export = if entry.kind == "draw" { "bw_call" } else { "edit_call" }
+    let more = if entry.kind == "draw" { WEB } else { "" }
+    "Package { name: \"${entry.name}_glue\", deps: [Dep { name: \"edit\", caps: [] }, Dep { name: \"${entry.name}\", caps: [] }$more], caps: [], test_caps: [], ffi: Ffi { symbols: [\"$export\"] } }\n"
+}

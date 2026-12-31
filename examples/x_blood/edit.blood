@@ -1,0 +1,27 @@
+/// Hides every post that isn't about Blood, the programming language.
+namespace x_blood
+
+/// "blood" alone would also keep posts about blood tests, so it needs one of these with it.
+priv const AROUND: str = "programming, language, compiler, wasm, code, coding, rust, zig, dax, blood-web, anomaly"
+
+pub fn look(post: edit.Item) needs { edit.Look } {
+    let said = post.text_of("[data-testid=tweetText]")
+    let who = post.text_of("[data-testid=User-Name]")
+    let sure = edit.mentions(said, "bloodlang, blood lang, blood-lang, blood-lang.org, blood-web, bloodshot, bloodnews") || edit.mentions(who, "@blood_lang")
+    if !sure && !(edit.mentions(said, "blood") && edit.mentions(said, AROUND)) { edit.Look.hide(post) }
+}
+
+priv fn asked(html: str) -> str {
+    let to = edit.outbox()
+    provide { edit.Look.Live(to) } { look(edit.sample(html)) }
+    edit.said(move to)
+}
+
+priv fn post(text: str) -> str { "<article data-testid=tweet><div data-testid=User-Name>Ana @ana</div><div data-testid=tweetText>$text</div></article>" }
+
+test "posts about Blood stay, the others go" {
+    assert asked(post("I wrote a compiler in Blood")) == ""
+    assert asked(post("blood-lang.org is out")) == ""
+    assert asked(post("My blood test came back fine")) == "hide 1"
+    assert asked(post("Lunch")) == "hide 1"
+}

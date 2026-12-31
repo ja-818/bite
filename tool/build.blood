@@ -1,0 +1,244 @@
+/// Checks and builds the edits that changed, and tells the browser.
+namespace tool
+
+pub fn say(line: str) needs { std.sys.Stdio } { std.sys.Stdio.eprintln(line) }
+
+pub fn copy(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } { std.sys.Fs.write(to, std.sys.Fs.read(from)?)? }
+
+/// Everything in a folder, into another. What's only in the other stays.
+pub fn copy_folder(from: str, to: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    std.sys.Fs.make_dir_all(to)?
+    let all = std.sys.Fs.list(from)?
+    for k in 0..all.len() {
+        let name = all[k].name.clone()
+        if all[k].kind is .Dir { copy_folder("$from/$name", "$to/$name")? } else { copy("$from/$name", "$to/$name")? }
+    }
+}
+
+/// Leaves a file alone when it already says that, so Blood doesn't have to look at it again.
+priv fn put(path: str, text: str) needs { std.sys.Fs } fails { std.sys.IoError } {
+    let same = try { std.sys.Fs.read_text(path)? == text } catch { std.sys.IoError { .. } | std.Malformed { .. } => false }
+    if !same { std.sys.write_text(path, text)? }
+}
+
+priv fn blood(root: str, args: [str]) -> std.sys.Command needs { std.sys.Env } {
+    let cmd = std.sys.command(std.sys.Env.var("BLOOD") ?? "blood")
+    cmd.cwd = root.clone()
+    for a in args { std.sys.arg(mut cmd, a) }
+    cmd
+}
+
+/// The browser's half of an edit. Its compiler comes with us on every computer.
+priv fn blood_for_browser(at: Places, args: [str]) -> std.sys.Command needs { std.sys.Env } {
+    let cmd = std.sys.command("env")
+    cmd.cwd = at.root.clone()
+    std.sys.arg(mut cmd, "BLOOD_CC=${at.home}/bin/clang")
+    std.sys.arg(mut cmd, std.sys.Env.var("BLOOD") ?? "blood")
+    for a in args { std.sys.arg(mut cmd, a) }
+    cmd
+}
+
+priv fn worked(output: std.sys.Output) -> bool { output.status is .Code { code: 0u8 } }
+
+/// What Blood said, without its notes about the run, and with a hint for the mistakes that are ours to explain.
+pub fn explain(said: str) -> str {
+    let out = ""
+    let lines = said.split("\n")
+    let kept = 0u64
+    for k in 0..lines.len() {
+        let line = lines[k]
+        if line.trim().is_empty() || line.starts_with("query-v2") || line.starts_with("listed=") || line.starts_with("refused request") { continue }
+        kept += 1u64
+        if kept > 50u64 { break }
+        out.push(line)
+        out.push("\n")
+    }
+    for power in ["click", "write", "open"] {
+        let name = "edit.${power[0u64..1u64].upper()}${power[1u64..power.len()]}"
+        if out.contains(name) && (out.contains("needs") || out.contains("provide")) {
+            out.push("\nIf this is about $name: add `needs { $name }` to the function that uses it, and say in edit.json what it's for, as in \"can\": { \"$power\": [\"...\"] }.\n")
+            break
+        }
+    }
+    out
+}
+
+pub struct Places {
+    /// The person's folder.
+    pub root: str
+    /// Where Bite itself is.
+    pub home: str
+}
+
+pub fn read_index(root: str) -> Option<Index> needs { std.sys.Fs } {
+    try { .Some(std.json.decode(std.sys.Fs.read_text("$root/built/index.json")?)?) }
+    catch { std.sys.IoError { .. } | std.Malformed { .. } | std.json.Bad { .. } => .None }
+}
+
+priv fn old_entry(index: Option<Index>, name: str) -> Option<Entry> {
+    let .Some(it) = index else { return .None }
+    for k in 0..it.edits.len() { if it.edits[k].name == name { return .Some(it.edits[k].clone()) } }
+    .None
+}
+
+/// The library and the list of packages are ours, whatever came with the folder: with others, a test could do
+/// anything on this computer.
+priv fn own(root: str, home: str) needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    put("$root/workspace.blood", std.sys.Fs.read_text("$home/starter/workspace.blood")?)?
+    let same = std.sys.Fs.exists("$root/lib/edit")? && std.sys.Fs.list("$root/lib")?.len() == 1u64
+    let ours = std.sys.Fs.list("$home/lib/edit")?
+    if same { same = std.sys.Fs.list("$root/lib/edit")?.len() == ours.len() }
+    for k in 0..ours.len() {
+        if !same { break }
+        let file = "$root/lib/edit/${ours[k].name}"
+        same = std.sys.Fs.exists(file)? && std.sys.Fs.read_text(file)? == std.sys.Fs.read_text("$home/lib/edit/${ours[k].name}")?
+    }
+    if same { return }
+    if std.sys.Fs.exists("$root/lib")? { std.sys.Fs.remove_tree("$root/lib")? }
+    copy_folder("$home/lib/edit", "$root/lib/edit")?
+}
+
+/// Changes when the library or Blood itself does, so every edit is built again.
+priv fn library(root: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let out = std.sys.Fs.read_text("$root/workspace.blood")?
+    let all = std.sys.Fs.list("$root/lib/edit")?
+    let names: Vec<str> = []
+    for k in 0..all.len() { if all[k].name.ends_with(".blood") && all[k].name != "tests.blood" { names.push(all[k].name.clone()) } }
+    names.sort()
+    for k in 0..names.len() { out.push(std.sys.Fs.read_text("$root/lib/edit/${names[k]}")?) }
+    hash(out)
+}
+
+pub struct Built {
+    pub fine: bool
+    pub changed: Vec<str>
+    /// How many tests ran and passed.
+    pub tests: u64
+}
+
+pub fn build(at: Places) -> Built needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let Places { root, home } = at
+    let fine = true
+    let before = read_index(root)
+    own(at.root, at.home)?
+    let shared = library(root)?
+    std.sys.Fs.make_dir_all("$root/built/edits")?
+    copy_folder("$home/player", "$root/built")?
+
+    // What every edit is now, and the ones that need Blood.
+    let names = folders("$root/edits")
+    let edits: Vec<Edit> = []
+    let todo: Vec<u64> = []
+    for k in 0..names.len() {
+        let name = names[k].clone()
+        let edit = read_edit(root, name, shared) catch {
+            Problem { text } => {
+                say(text)
+                fine = false
+                continue
+            }
+            _ => ?
+        }
+        let package = "$root/edits/$name/package.blood"
+        if edit.entry.kind == "style" { // Blood stops at a package without code.
+            if std.sys.Fs.exists(package)? { std.sys.Fs.remove(package)? }
+        } else { put(package, package_of(edit.entry))? }
+        let wasm = "$root/built/edits/$name.wasm"
+        let same = if old_entry(before, name) is .Some(old) { old.code == edit.entry.code } else { false }
+        if edit.entry.kind != "style" && !(same && std.sys.Fs.exists(wasm)?) {
+            std.sys.Fs.make_dir_all("$root/.glue/$name")?
+            put("$root/.glue/$name/glue.blood", glue(edit.entry))?
+            put("$root/.glue/$name/package.blood", glue_package(edit.entry))?
+            todo.push(edits.len())
+        }
+        edits.push(move edit)
+    }
+    let old_glue = folders("$root/.glue")
+    for k in 0..old_glue.len() { if !names.contains(old_glue[k]) { std.sys.Fs.remove_tree("$root/.glue/${old_glue[k]}")? } }
+
+    // Build and test all of them at the same time.
+    let broken: Vec<str> = []
+    if !todo.is_empty() {
+        let lock = std.sys.Process.run_status(blood(root, ["pkg", "lock"]))?
+        if !worked(lock) { say(explain("${lock.stdout}${lock.stderr}")) }
+        let work: Vec<std.sys.Command> = []
+        let whose: Vec<u64> = []
+        for k in 0..todo.len() {
+            let entry = edits[todo[k]].entry
+            let export = if entry.kind == "draw" { "bw_call" } else { "edit_call" }
+            work.push(blood_for_browser(at, ["build", "${entry.name}_glue.$export", "-o", "$root/.glue/${entry.name}/new.wasm", "--emit", "cdylib", "--target", "wasm32-unknown-unknown", "--opt", "z"]))
+            whose.push(todo[k])
+            if edits[todo[k]].tests > 0u64 {
+                work.push(blood(root, ["test", entry.name.clone()]))
+                whose.push(todo[k])
+            }
+        }
+        let results = std.sys.run_batch(work, 6u64)?
+        for k in 0..results.len() {
+            let name = edits[whose[k]].entry.name.clone()
+            if worked(results[k]) || broken.contains(name) { continue }
+            fine = false
+            let said = "${results[k].stdout}${results[k].stderr}"
+            if !said.contains("edits/$name/") && !said.contains(".glue/$name/") && said.contains("--> edits/") {
+                say("$name has to wait until the edit with the mistake is fixed.\n") // Blood reads them all together.
+            } else {
+                say("$name doesn't work yet:\n${explain(said)}")
+            }
+            broken.push(move name)
+        }
+    }
+
+    // The browser reads `stamp` last, and swaps what changed. A broken edit stays as it was.
+    let index = Index { stamp: "", player: player(home)?, settings: settings(root)?, edits: [] }
+    let changed: Vec<str> = []
+    let tests = 0u64
+    for k in 0..edits.len() {
+        let entry = edits[k].entry.clone()
+        let old = old_entry(before, entry.name)
+        if broken.contains(entry.name) {
+            if old is .Some(last) { index.edits.push(last.clone()) }
+            continue
+        }
+        if todo.contains(k) {
+            tests += edits[k].tests
+            std.sys.Fs.rename("$root/.glue/${entry.name}/new.wasm", "$root/built/edits/${entry.name}.wasm")?
+        }
+        for f in 0..entry.files.len() {
+            std.sys.Fs.make_dir_all("$root/built/edits/${entry.name}")?
+            copy("$root/edits/${entry.name}/${entry.files[f]}", "$root/built/edits/${entry.name}/${entry.files[f]}")?
+        }
+        if entry.kind == "draw" {
+            std.sys.Fs.make_dir_all("$root/built/edits/${entry.name}")?
+            copy("$root/edits/${entry.name}/style.css", "$root/built/edits/${entry.name}/style.css")?
+        }
+        let same = if old is .Some(last) { last.hash == entry.hash } else { false }
+        if !same { changed.push(entry.name.clone()) }
+        index.edits.push(move entry)
+    }
+    let left = std.sys.Fs.list("$root/built/edits")?
+    for k in 0..left.len() {
+        let name = left[k].name.replace(".wasm", "")
+        if !names.contains(name) { std.sys.Fs.remove_tree("$root/built/edits/${left[k].name}")? }
+    }
+    index.stamp = hash(std.json.encode(index))
+    std.sys.write_text("$root/built/index.json", std.json.encode(index))?
+    std.sys.write_text("$root/built/stamp", index.stamp)?
+    Built { fine, changed: move changed, tests }
+}
+
+/// The extension loads itself again when any of its own files changes.
+priv fn player(home: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let all = ""
+    for name in ["manifest.json", "worker.js", "welcome.html", "welcome.js", "ask.html", "ask.js", "powers.js", "page.js", "paint.js", "drawn.js", "engine.html", "engine.js", "blood-core.js"] {
+        all.push(std.sys.Fs.read_text("$home/player/$name")?)
+    }
+    hash(all)
+}
+
+priv fn settings(root: str) -> Settings needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if !std.sys.Fs.exists("$root/settings.json")? { return Settings {} }
+    let text = std.sys.Fs.read_text("$root/settings.json")?
+    std.json.decode(text) catch {
+        std.json.Bad { field, expected, .. } => { say("settings.json isn't right at `${field ?? "the start"}`: it needs $expected."); Settings {} }
+    }
+}

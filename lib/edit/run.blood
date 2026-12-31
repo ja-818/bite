@@ -1,0 +1,47 @@
+/// One call from the browser: what it wants, and the pieces of page it's about. Only the code the tool
+/// writes for each edit uses this.
+namespace edit
+
+pub struct Run {
+    /// `look`, `tap`, `key` or `tick`.
+    pub what: str
+    /// The button or the key.
+    pub name: str
+    pub url: str
+    pub kept: Vec<Saved>
+    pub items: Vec<Item>
+}
+
+/// Records and fields are separated by characters no page has. The first record is the call itself.
+pub fn Run.read(bytes: [u8]) -> Run {
+    let records = std.text.from_utf8_lossy(bytes).split(RECORD)
+    let first = records[0].split(FIELD)
+    let url = field(first, 2u64)
+    let out = Run { what: field(first, 0u64), name: field(first, 1u64), url: url.clone(), kept: [], items: [] }
+    for k in 1u64..records.len() {
+        let parts = records[k].split(FIELD)
+        if field(parts, 0u64) == "kept" {
+            out.kept.push(Saved { name: field(parts, 1u64), value: field(parts, 2u64) })
+        } else {
+            out.items.push(Item { id: std.text.parse_u64(field(parts, 1u64)) ?? 0u64, url: url.clone(), doc: Doc.parse(field(parts, 2u64)) })
+        }
+    }
+    out
+}
+
+priv fn field(list: Vec<str>, at: u64) -> str { if at < list.len() { list[at].clone() } else { "" } }
+
+/// Writes the answer, and gives back its size. When it doesn't fit, the browser asks again with more room.
+pub fn answer(text: str, mut out: [u8]) -> u32 {
+    let size = text.len()
+    if size <= out.len() { for k in 0..size { out[k] = text.byte(k) } }
+    size.to_u32()
+}
+
+/// The same, with what the edit asked for.
+pub fn reply(move to: Outbox, mut out: [u8]) -> u32 { answer(joined(move to), mut out) }
+
+/// The item a key was pressed on. When there's none on screen, an empty one with `id` 0.
+pub fn Run.item(run: Run) -> Item {
+    if run.items.is_empty() { Item { id: 0u64, url: run.url.clone(), doc: Doc.parse("") } } else { run.items[0u64].clone() }
+}

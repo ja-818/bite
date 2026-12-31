@@ -1,0 +1,9 @@
+{
+  "title": "Everything",
+  "about": "Uses what the other tests don't.",
+  "sites": ["every.example/list"],
+  "watch": "li",
+  "keys": ["j", "k", "o", "shift+enter"],
+  "every": 1,
+  "can": { "click": ["button.more"], "write": ["input"], "open": ["https://every.example/item/"] }
+}

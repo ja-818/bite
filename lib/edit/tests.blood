@@ -1,0 +1,43 @@
+namespace edit
+
+test "a selector with spaces looks inside" {
+    let it = sample("<div class=a><p>one</p><span><p class=b>two</p></span></div><p class=b>three</p>")
+    assert it.text_of("div .b") == "two"
+    assert it.text_of("div span p") == "two"
+    assert it.count(".b") == 2u64
+    assert it.count(".a .b, .a > p") == 2u64
+    assert !it.has("span div")
+    let link = sample("<a href='/ana/status/1' aria-label='Not now, thanks'>x</a>")
+    assert link.has("a[href*='/status/']") && link.has("[href$=\"1\"]") && !link.has("[href*=/likes/]")
+    assert link.has("[aria-label=\"Not now, thanks\"]")
+}
+
+test "mentions finds whole words, in any case" {
+    assert mentions("Written in BLOOD today", "rust, blood")
+    assert !mentions("bloodless", "blood")
+    assert !mentions("I think so", "ink")
+    assert mentions("See blood-lang.org", "blood-lang.org")
+    assert !mentions("anything", "")
+    assert mentions("Ana Prado@ana·2h", "@ana")
+    assert !mentions("Ana Prado@anabel·2h", "@ana")
+    assert mentions("“Blood” — wow", "blood")
+    assert mentions("用Blood写的", "blood")
+    assert !mentions("Bloodé", "blood")
+}
+
+test "acts come out in order, and are read back" {
+    let to = outbox()
+    provide { Look.Live(to), Click.Live(to) } {
+        let it = sample("<p>hi</p>")
+        Look.hide(it)
+        Click.on(it, ".x")
+    }
+    assert said(move to) == "hide 1\nclick 1 .x"
+}
+
+test "a call is read" {
+    let run = Run.read(std.bytes.of_str("tap\u{1f}bald\u{1f}https://x.com/\u{1e}kept\u{1f}on\u{1f}yes\u{1e}item\u{1f}7\u{1f}<p>hi</p>").view_of())
+    assert run.what == "tap" && run.name == "bald"
+    assert run.kept[0u64].value == "yes"
+    assert run.items[0u64].id == 7u64 && run.items[0u64].text() == "hi" && run.items[0u64].url == "https://x.com/"
+}

@@ -1,0 +1,81 @@
+/// What the reader can do, and what happens when they do it.
+namespace hacker_news
+
+@derive(Eq, Show)
+pub enum Msg {
+    Fold(u64)
+    FoldAll
+    Vote(u64)
+    VoteStory
+    VoteRow(u64)
+    VoteChoice(u64)
+    Write
+    Post(str)
+    Next
+    Wear(Theme)
+}
+
+@derive(Copy, Eq, Show)
+pub enum Theme {
+    System
+    Light
+    Dark
+}
+
+pub fn app() -> web.App<State, Msg, edit.Page> { web.App.from("hacker_news", start, draw, on) }
+
+/// Whether every top comment is folded, so the button should open them instead.
+pub fn all_folded(s: State) -> bool {
+    for k in 0..s.comments.len() {
+        if s.comments[k].depth == 0u64 && !s.comments[k].folded { return false }
+    }
+    true
+}
+
+/// Votes on the original page, or takes the vote back. Gives back how it is now.
+priv fn vote(id: u64, voted: bool, mut asks: edit.Asks) -> bool {
+    asks.click(if voted { "[id='un_$id']" } else { "[id='up_$id']" })
+    !voted
+}
+
+pub fn on(mut s: State, move msg: Msg, mut cmds: web.Cmds<Msg>) {
+    match move msg {
+        .Fold(at) => {
+            s.comments[at].folded = !s.comments[at].folded
+            // Folding from far down a long thread would leave you in the middle of another one.
+            s.asks.show("#h${s.comments[at].id}")
+        }
+        .FoldAll => {
+            let fold = !all_folded(s)
+            for k in 0..s.comments.len() {
+                if s.comments[k].depth == 0u64 { s.comments[k].folded = fold }
+            }
+        }
+        .Vote(at) => s.comments[at].voted = vote(s.comments[at].id, s.comments[at].voted, mut s.asks),
+        .VoteRow(at) => s.rows[at].voted = vote(s.rows[at].id, s.rows[at].voted, mut s.asks),
+        .VoteChoice(at) => s.choices[at].voted = vote(s.choices[at].id, s.choices[at].voted, mut s.asks),
+        .VoteStory => {
+            if std.mem.replace(mut s.story, .None) is .Some(story) {
+                story.voted = vote(story.id, story.voted, mut s.asks)
+                s.story = .Some(move story)
+            } else if std.mem.replace(mut s.about, .None) is .Some(about) {
+                about.voted = vote(about.id, about.voted, mut s.asks)
+                s.about = .Some(move about)
+            }
+        }
+        .Write => {
+            s.writing = !s.writing
+            if s.writing { cmds.focus(web.Id.root().child("writing").child("text")) }
+        }
+        .Post(text) => {
+            let text = text.trim()
+            if !text.is_empty() { s.asks.submit("form[action=comment]", "text", text) }
+        }
+        .Next => s.asks.next(".top"),
+        .Wear(theme) => s.asks.theme(match theme {
+            .System => "system",
+            .Light => "light",
+            .Dark => "dark",
+        }),
+    }
+}

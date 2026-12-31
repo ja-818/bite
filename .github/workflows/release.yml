@@ -1,0 +1,23 @@
+# A tag like v0.2.0 makes a release, after every check. The version in player/manifest.json has to be the same.
+name: Release
+on:
+  push: { tags: ["v*"] }
+permissions: { contents: read }
+jobs:
+  check:
+    uses: ./.github/workflows/ci.yml
+  release:
+    needs: check
+    runs-on: ubuntu-latest
+    permissions: { contents: write }
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - run: sh bin/setup
+      - run: |
+          echo "$HOME/.blood/bin" >>"$GITHUB_PATH"
+          echo "BLOOD_WASM_LD=$PWD/bin/wasm-ld" >>"$GITHUB_ENV"
+          [ "$RUNNER_OS" = macOS ] || echo "BLOOD_CC=$PWD/bin/clang" >>"$GITHUB_ENV"
+      - run: grep -q "\"version\". \"${GITHUB_REF_NAME#v}\"" player/manifest.json
+      - run: ./make-release.sh "https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
+      - run: gh release create "$GITHUB_REF_NAME" .build/release/install.sh .build/release/bite.tar.gz --generate-notes
+        env: { GH_TOKEN: "${{ github.token }}" }

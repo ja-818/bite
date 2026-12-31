@@ -1,0 +1,61 @@
+/// The front page, and every other page that lists stories.
+namespace hacker_news
+
+pub fn draw_stories(s: State, mut v: web.View<Msg>) {
+    draw_title(s, mut v)
+    draw_intro(s, mut v)
+    for at in 0..s.rows.len() { draw_row(s.rows[at], at, mut v) }
+    next_page("More stories", s.more, mut v)
+}
+
+/// The name of a list that has no tab of its own, or of the person it's about.
+pub fn draw_title(s: State, mut v: web.View<Msg>) {
+    if !s.owner.is_empty() { return owner_bar(s, mut v) }
+    if s.here is "" | "newest" | "front" | "ask" | "show" | "jobs" { return }
+    page_title(s.doc, mut v)
+}
+
+pub fn page_title(d: edit.Doc, mut v: web.View<Msg>) {
+    v.h1 { v => v.text(d.text_of(edit.ROOT, "title").replace(" | Hacker News", "")) }
+}
+
+/// The line some lists start with: the day on "Past" and the ways out of it, or the Show HN rules.
+pub fn draw_intro(s: State, mut v: web.View<Msg>) {
+    let d = s.doc
+    let .Some(box) = d.first(edit.ROOT, "#bigbox") else { return }
+    let .Some(intro) = d.first(box, "div") else { return }
+    // Without an intro, the first box is a vote arrow or a comment.
+    if d.matches(intro, ".votearrow") || d.first(intro, ".comhead") is .Some(_) { return }
+    let parts = d.children(intro)
+    v.div(class: "intro") { v =>
+        for k in 0..parts.len() {
+            // On someone's favorites it starts with links that our bar has already.
+            if !s.owner.is_empty() && d.tag(parts[k]) != "p" { continue }
+            if d.tag(parts[k]) == "div" { v.text(". ") }
+            d.draw(parts[k], mut v)
+        }
+    }
+}
+
+priv fn draw_row(story: Story, at: u64, mut v: web.View<Msg>) {
+    v.div(class: "row") { v =>
+        v.div(class: "points") { v =>
+            if story.can_vote { vote_button(story.voted, story.points, .VoteRow(at), mut v) }
+            else if !story.points.is_empty() { v.text(story.points) }
+        }
+        v.div { v =>
+            v.h2 { v => link(story.title, story.link, mut v) }
+            v.p(class: "meta") { v =>
+                fact_link(story.site, "from?site=${story.site}", mut v)
+                fact(story.age, mut v)
+            }
+        }
+        if !story.replies.is_empty() {
+            let label = if story.replies == "1" { "1 comment" } else { "${story.replies} comments" }
+            v.link("item?id=${story.id}", class: "talk", label: label) { v =>
+                icon("0 0 16 16", "M2 3.5h12v8H7.5L4.5 14v-2.5H2z", mut v)
+                v.text(story.replies)
+            }
+        }
+    }
+}

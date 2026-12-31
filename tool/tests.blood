@@ -1,0 +1,51 @@
+namespace tool
+
+priv fn entry(kind: str, move has: Vec<str>, move can: Can) -> Entry {
+    Entry { name: "cats", title: "Cats", about: "", sites: ["example.com"], watch: "li", keys: [], every: 0u32, can: move can, styles: .None, kind: kind.clone(), has: move has, hides: false, files: [], css: "", hash: "", code: "" }
+}
+
+test "an edit only gets the powers in its edit.json" {
+    let few = glue(entry("live", ["look"], Can {}))
+    assert few.contains("edit.Look.Live(to)") && !few.contains("edit.Click.Live") && !few.contains("edit.Write.Live") && !few.contains("edit.Open.Live")
+    assert few.contains("cats.look(run.items[k])") && !few.contains("cats.tap")
+    let more = glue(entry("live", ["tap", "tick"], Can { click: ["button"], open: ["https://example.com/"] }))
+    assert more.contains("edit.Click.Live(to)") && more.contains("edit.Open.Live(to)") && !more.contains("edit.Write.Live")
+    assert more.contains("cats.tap(run.name, run.items[0u64])") && more.contains("cats.tick()")
+}
+
+test "style.css can't bring anything from the internet" {
+    assert css_problem("@import 'x.css';")
+    assert css_problem("a { background: URL( \"https://example.com/a.png\" ) }")
+    assert css_problem("a { background: url(//example.com/a.png) }")
+    assert css_problem("a { background: \\75rl(https://example.com) }")
+    assert css_problem("/* it's */ a { background: \\url(https://example.com) }")
+    assert css_problem("i { background: url(data:/*) } body { background: \\75rl(https://example.com/x) } /**/")
+    assert css_problem("i { background: url(data:') } body { background: \\000055 RL(https://example.com/x) }")
+    assert css_problem("a { background: url(\"'data:/../../logout\") }")
+    assert css_problem("@\\69mport 'https://example.com/x.css';")
+    assert css_problem("a { background: image-set('https://example.com/a.png' 1x) }")
+    assert !css_problem("a { background: url(data:image/png;base64,AA) } b { color: red }")
+    assert !css_problem(".sm\\:hidden { display: none } a::after { content: \"\\201c\" } /* it's \\a fine */")
+}
+
+test "selectors the library can't read are told apart" {
+    assert odd_selector("item.text_of(\"a:not(.b)\")") is .Some(_)
+    assert odd_selector("if item.has(\"li:nth-child(2)\") {}") is .Some(_)
+    assert odd_selector("edit.Click.page(\"a:not(.b)\")") is .None
+    assert odd_selector("item.text_of(\"a.b\")") is .None
+}
+
+test "names" {
+    assert good_name("only_cats") && good_name("x2")
+    assert !good_name("Cats") && !good_name("2x") && !good_name("a-b") && !good_name("") && !good_name("edit")
+}
+
+test "a missing power gets a hint" {
+    assert explain("this call needs `edit.Write`, which").contains("\"can\": { \"write\"")
+    assert !explain("a number is missing").contains("edit.json")
+}
+
+test "edit.json can leave out what it doesn't use" {
+    let about: About = std.json.decode("{ \"title\": \"Cats\", \"sites\": [\"example.com\"], \"can\": { \"click\": [\"a\"] } }")?
+    assert about.can.click.len() == 1u64 && about.can.write.is_empty() && about.styles is .None && about.every == 0u32
+}

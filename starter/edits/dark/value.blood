@@ -1,0 +1,326 @@
+/// Reads one CSS value and writes it again with its colors changed.
+namespace dark
+
+/// Everything that isn't a color is copied as it is. `deep` counts variables inside variables.
+priv fn push_value(mut p: Painter, v: str, role: Role, deep: u64) {
+    let b: [u8] = v
+    let n = b.len()
+    let kept: u64 = 0
+    let i: u64 = 0
+    let inside: u64 = 0
+    while i < n {
+        let c = b[i]
+        let start = i
+        if c == '"' || c == '\'' {
+            i = string_end(b, i)
+        } else if c == '#' {
+            i = word_end(b, i + 1)
+            if read_hex(b[start + 1..i]) is .Some(rgba) {
+                p.out.push_str(v[kept..start])
+                push_color(mut p, .Rgb(rgba >> 8), (rgba & 255).to_f32() / 255.0, "", role, inside == 0)
+                kept = i
+            }
+        } else if is_digit(c) || c == '.' {
+            i = word_end(b, i + 1)
+        } else if is_word(c) {
+            i = word_end(b, i + 1)
+            let word = v[start..i]
+            if i < n && b[i] == '(' {
+                if word == "var" {
+                    let end = close_of(b, i)
+                    p.out.push_str(v[kept..start])
+                    if deep < 8 { push_variable(mut p, v[start..end], role, deep) } else { p.out.push_str(v[start..end]) }
+                    i = end
+                    kept = end
+                } else if is_color_function(word) {
+                    let end = close_of(b, i)
+                    p.out.push_str(v[kept..start])
+                    push_function(mut p, word, v[start..end], role, inside == 0)
+                    i = end
+                    kept = end
+                }
+            } else if named(word) is .Some(rgb) {
+                p.out.push_str(v[kept..start])
+                push_color(mut p, .Rgb(rgb), 1.0, "", role, inside == 0)
+                kept = i
+            }
+        } else {
+            if c == '(' { inside += 1 }
+            if c == ')' && inside > 0 { inside -= 1 }
+            i += 1
+        }
+    }
+    p.out.push_str(v[kept..n])
+}
+
+/// A color as a site writes it: 0xRRGGBB, or already the way eyes see it.
+@derive(Copy)
+priv enum Color { Rgb(u32), Lab(Lab) }
+
+priv fn place_rgb(mut p: Painter, rgb: u32, alpha: f32, role: Role, alone: bool) -> u32 {
+    let use_of: u64 = match role { .Back => 1, .Text => 2, .Edge => 3, .Shadow => 4 }
+    let color = (use_of << 33) | (if alone { 1 << 32 } else { 0 }) | ((alpha * 255.0).to_u8().to_u64() << 24) | rgb.to_u64()
+    let at = color.wrapping_mul(0x9e3779b97f4a7c15) >> 54
+    if p.placed[at].color != color { p.placed[at] = Placed { color, rgb: p.pal.place(Lab.from_rgb(rgb), alpha, role, alone).to_rgb() } }
+    p.placed[at].rgb
+}
+
+/// `alpha_text` is an alpha that can't be read here, like `var(--opacity)`.
+priv fn push_color(mut p: Painter, c: Color, alpha: f32, alpha_text: str, role: Role, alone: bool) {
+    p.colors += 1
+    let rgb = match c {
+        .Rgb(rgb) => place_rgb(mut p, rgb, alpha, role, alone)
+        .Lab(lab) => p.pal.place(lab, alpha, role, alone).to_rgb()
+    }
+    if alpha_text.len() > 0 {
+        p.out.push_str("rgb(${rgb >> 16} ${(rgb >> 8) & 255} ${rgb & 255} / ")
+        p.out.push_str(alpha_text)
+        p.out.push_byte(')')
+    } else if alpha < 1.0 {
+        push_hex(mut p.out, (rgb << 8) | std.f32.round(std.f32.clamp(alpha, 0.0, 1.0) * 255.0).to_u32(), 8)
+    } else {
+        push_hex(mut p.out, rgb, 6)
+    }
+}
+
+/// `var(--x, more)` becomes `var(--tfb-x, var(--x, more))`.
+priv fn push_variable(mut p: Painter, said: str, role: Role, deep: u64) {
+    let from = std.text.find(said, "--") catch { NotFound => return p.out.push_str(said) }
+    let end = word_end(said, from)
+    let name = said[from + 1..end]
+    p.vars += 1
+    p.out.push_str("var(")
+    p.out.push_str(prefix(role))
+    p.out.push_str(name)
+    p.out.push_str(",")
+    // A shadow's color may come from a variable the site also uses for edges.
+    if role == .Shadow {
+        p.out.push_str("var(--tfe")
+        p.out.push_str(name)
+        p.out.push_str(",")
+    }
+    p.out.push_str("var(-")
+    p.out.push_str(name)
+    push_value(mut p, said[end..said.len()], role, deep + 1)
+    p.out.push_str(if role == .Shadow { "))" } else { ")" })
+}
+
+priv fn is_color_function(word: str) -> bool {
+    match word { "rgb" | "rgba" | "hsl" | "hsla" | "oklch" | "oklab" | "hwb" | "lab" | "lch" | "color" => true, _ => false }
+}
+
+/// A color written as a function. One made of variables is only known by the browser, so it gets the same
+/// change as a sum for the browser to do.
+priv fn push_function(mut p: Painter, name: str, said: str, role: Role, alone: bool) {
+    let args = said[name.len() + 1..std.num.max(said.len() - 1, name.len() + 1)]
+    if read_color(name, args) is .Some(c) { return push_color(mut p, c.color, c.alpha, args[c.rest..args.len()], role, alone) }
+    p.colors += 1
+    let back = p.pal.back
+    let tint = if role == .Text { p.pal.text } else { back }
+    let light = match role {
+        .Text => "max(l,1 - l,${back.l + (p.pal.text.l - back.l) * 0.68})"
+        .Edge => "calc(${back.l + 0.38} - l*.28)"
+        .Back | .Shadow => "min(max(l,.28),${back.l + 1.0} - l)"
+    }
+    p.out.push_str("oklab(from ")
+    p.out.push_str(said)
+    p.out.push_str(" $light calc(a + ${tint.a}) calc(b + ${tint.b})/alpha)")
+}
+
+/// A color read from a function. `rest` is where an alpha that couldn't be read starts, or the end.
+@derive(Copy)
+priv struct Read { color: Color, alpha: f32, rest: u64 }
+
+/// Reads `255 0 0 / 50%`, `255, 0, 0, .5` and the like.
+priv fn read_color(name: str, args: str) -> Option<Read> {
+    let b: [u8] = args
+    let n = b.len()
+    let v: [f32; 4] = [0.0, 0.0, 0.0, 1.0]
+    let pct: [bool; 4] = [false, false, false, false]
+    let i: u64 = 0
+    let rest = n
+    for k in 0u64..4 {
+        while i < n && (is_space(b[i]) || b[i] == ',' || b[i] == '/') { i += 1 }
+        if i == n {
+            if k < 3 { return .None }
+            break
+        }
+        let from = i
+        while i < n && !(is_space(b[i]) || b[i] == ',' || b[i] == '/' || b[i] == '(') { i += 1 }
+        if i == from { return .None }
+        pct[k] = b[i - 1] == '%'
+        let end = if pct[k] { i - 1 } else if args[from..i].ends_with("deg") { i - 3 } else { i }
+        match number(args[from..end]) {
+            .Some(x) => { v[k] = if pct[k] { x / 100.0 } else { x } }
+            .None => {
+                if k < 3 { return .None }
+                rest = from
+            }
+        }
+        if rest < n { break }
+    }
+    let color: Color = match name {
+        "rgb" | "rgba" => {
+            let rgb: u32 = 0
+            for k in 0u64..3 { rgb = (rgb << 8) | std.f32.round(std.f32.clamp(if pct[k] { v[k] * 255.0 } else { v[k] }, 0.0, 255.0)).to_u32() }
+            .Rgb(rgb)
+        }
+        "hsl" | "hsla" => .Rgb(from_hsl(v[0], if pct[1] { v[1] } else { v[1] / 100.0 }, if pct[2] { v[2] } else { v[2] / 100.0 }))
+        "oklab" => .Lab(Lab { l: v[0], a: if pct[1] { v[1] * 0.4 } else { v[1] }, b: if pct[2] { v[2] * 0.4 } else { v[2] } })
+        "oklch" => {
+            let c = if pct[1] { v[1] * 0.4 } else { v[1] }
+            let h = v[2] * 0.017453292
+            .Lab(Lab { l: v[0], a: c * std.f32.cos(h), b: c * std.f32.sin(h) })
+        }
+        _ => return .None,
+    }
+    .Some(Read { color, alpha: v[3], rest })
+}
+
+priv fn number(s: str) -> Option<f32> {
+    let x = std.num.parse_f32(s) catch { Malformed => return .None }
+    if x.is_finite() { .Some(x) } else { .None }
+}
+
+/// 0xRRGGBB from a hue in degrees and two shares, 0 to 1.
+priv fn from_hsl(h: f32, s: f32, l: f32) -> u32 {
+    let reach = std.f32.clamp(s, 0.0, 1.0) * std.f32.min(l, 1.0 - l)
+    let rgb: u32 = 0
+    for shift in [0.0f32, 8.0, 4.0] {
+        let k = std.f32.rem_euclid(shift + h / 30.0, 12.0)
+        let x = l - reach * std.f32.clamp(std.f32.min(k - 3.0, 9.0 - k), -1.0, 1.0)
+        rgb = (rgb << 8) | std.f32.round(std.f32.clamp(x, 0.0, 1.0) * 255.0).to_u32()
+    }
+    rgb
+}
+
+/// 0xRRGGBBAA from 3, 4, 6 or 8 digits.
+priv fn read_hex(d: [u8]) -> Option<u32> {
+    let n = d.len()
+    if n != 3 && n != 4 && n != 6 && n != 8 { return .None }
+    let out: u32 = 0
+    for c in d {
+        let x = if is_digit(c) { c - '0' } else if c >= 'a' && c <= 'f' { c - 'a' + 10 } else if c >= 'A' && c <= 'F' { c - 'A' + 10 } else { return .None }
+        out = (out << 4) | x.to_u32()
+        if n < 6 { out = (out << 4) | x.to_u32() }
+    }
+    .Some(if n == 3 || n == 6 { (out << 8) | 255 } else { out })
+}
+
+/// Where a shorthand's color is: `#ddd` in `1px solid #ddd`, or its last variable.
+priv fn color_in(v: str) -> Option<(u64, u64)> {
+    let b: [u8] = v
+    let n = b.len()
+    let found: Option<(u64, u64)> = .None
+    let i: u64 = 0
+    while i < n {
+        let start = i
+        if !is_word(b[i]) && b[i] != '#' {
+            i = if b[i] == '(' { close_of(b, i) } else if b[i] == '"' || b[i] == '\'' { string_end(b, i) } else { i + 1 }
+            continue
+        }
+        i = word_end(b, i + 1)
+        let word = v[start..i]
+        if i < n && b[i] == '(' {
+            i = close_of(b, i)
+            if is_color_function(word) || word == "color-mix" || word == "light-dark" { return .Some((start, i)) }
+            if word == "var" { found = .Some((start, i)) }
+        } else if b[start] == '#' || word == "transparent" || word == "currentcolor" || word == "currentColor" || named(word) is .Some(_) {
+            return .Some((start, i))
+        }
+    }
+    found
+}
+
+/// Where a background's layers are: they're split by the commas outside of `( )`.
+priv fn layers(v: str) -> Vec<(u64, u64)> {
+    let b: [u8] = v
+    let out: Vec<(u64, u64)> = []
+    let from: u64 = 0
+    let i: u64 = 0
+    while i < b.len() {
+        if b[i] == '(' {
+            i = close_of(b, i)
+        } else {
+            if b[i] == ',' {
+                out.push((from, i))
+                from = i + 1
+            }
+            i += 1
+        }
+    }
+    out.push((from, b.len()))
+    out
+}
+
+priv fn gradient_in(v: str) -> (u64, u64) {
+    let at = std.text.find(v, "gradient(") catch { NotFound => return (0u64, 0u64) }
+    let b: [u8] = v
+    let from = at
+    while from > 0 && is_word(b[from - 1]) { from -= 1 }
+    (from, close_of(b, at + 8))
+}
+
+priv fn is_space(c: u8) -> bool { c == ' ' || c == '\n' || c == '\t' || c == '\r' }
+priv fn is_digit(c: u8) -> bool { c >= '0' && c <= '9' }
+priv fn is_word(c: u8) -> bool { (c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || c == '-' || c == '_' || c >= 128 }
+
+/// Past the word or number that goes on at `i`.
+priv fn word_end(b: [u8], from: u64) -> u64 {
+    let i = from
+    while i < b.len() && (is_word(b[i]) || is_digit(b[i]) || b[i] == '.' || b[i] == '%') { i += 1 }
+    i
+}
+
+/// Past the string that opens at `at`.
+priv fn string_end(b: [u8], at: u64) -> u64 {
+    let i = at + 1
+    while i < b.len() && b[i] != b[at] { i += if b[i] == '\\' { 2 } else { 1 } }
+    std.num.min(i + 1, b.len())
+}
+
+/// Past the `)` for the `(` at `at`.
+priv fn close_of(b: [u8], at: u64) -> u64 {
+    let inside: u64 = 0
+    let i = at
+    while i < b.len() {
+        match b[i] {
+            '(' => { inside += 1 }
+            ')' => {
+                inside -= 1
+                if inside == 0 { return i + 1 }
+            }
+            '"' | '\'' => {
+                i = string_end(b, i)
+                continue
+            }
+            '\\' => { i += 1 }
+            _ => {}
+        }
+        i += 1
+    }
+    b.len()
+}
+
+/// Past the `}` that closes a block already open.
+priv fn block_end(b: [u8], from: u64) -> u64 {
+    let inside: u64 = 1
+    let i = from
+    while i < b.len() {
+        match b[i] {
+            '{' => { inside += 1 }
+            '}' => {
+                inside -= 1
+                if inside == 0 { return i + 1 }
+            }
+            '"' | '\'' => {
+                i = string_end(b, i)
+                continue
+            }
+            '\\' => { i += 1 }
+            _ => {}
+        }
+        i += 1
+    }
+    b.len()
+}

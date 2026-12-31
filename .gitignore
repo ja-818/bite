@@ -1,0 +1,12 @@
+.build/
+.glue/
+zig
+bin/tool*
+node_modules
+starter/built
+starter/package.lock
+warm/
+setup.failed
+site/out/
+offered
+starter/edits/*/package.blood

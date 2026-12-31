@@ -1,0 +1,7 @@
+{
+  "title": "You're bald",
+  "about": "A button on every post by Dax that writes \"you're bald\" in the reply. You press Post yourself.",
+  "sites": ["x.com", "twitter.com"],
+  "watch": "article[data-testid=tweet]",
+  "can": { "click": ["[data-testid=reply]"], "write": ["[role=dialog] [data-testid=tweetTextarea_0]"] }
+}

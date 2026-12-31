@@ -1,0 +1,168 @@
+/// The commands. Everything works on one folder, ~/bite, wherever you run it from.
+namespace tool
+
+priv const HELP: str = """
+    bite new NAME SITE [SELECTOR]   start an edit, such as: new only_cats example.com article
+    bite build                      check, test and build what changed; the browser swaps it by itself
+    bite list                       every edit there is
+    bite remove NAME                take one out
+    bite repo                       save the edits in a private GitHub repo of theirs, from now on
+    bite sync [--watch]             get what's new from that repo and build it; --watch keeps doing it
+    bite guide                      how to write an edit
+    bite update                     get the newest Bite
+    bite uninstall                  take Bite out; the edits stay in ~/bite
+
+    Your edits are in ~/bite/edits. Set BITE to use another folder.
+    """
+
+/// The site's own name for its notes: `x.com` for `x.com/home`.
+priv fn host(site: str) -> str { site.replace("https://", "").replace("http://", "").replace("www.", "").split("/")[0u64].clone() }
+
+/// For the one who asked: `say` is for how it's going.
+priv fn print(text: str) needs { std.sys.Stdio } { std.sys.Stdio.write_out("$text\n") catch { std.sys.IoError { .. } => say(text) } }
+
+priv fn create(at: Places, name: str, site: str, selector: str) -> bool needs { std.sys.Fs, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    if !good_name(name) { say("`$name` can't be a name. Use small letters, digits and _, starting with a letter."); return false }
+    let dir = "${at.root}/edits/$name"
+    if std.sys.Fs.exists(dir)? { say("There's already an edit called $name in $dir."); return false }
+    let clean = site.replace("https://", "").replace("http://", "").replace("www.", "")
+    std.sys.Fs.make_dir_all(dir)?
+    std.sys.write_text("$dir/edit.json", """
+        {
+          "title": ${std.json.encode(name.replace("_", " "))},
+          "about": "What it does, in one line.",
+          "sites": [${std.json.encode(clean)}],
+          "watch": ${std.json.encode(selector)}
+        }
+
+        """)?
+    std.sys.write_text("$dir/edit.blood", """
+        namespace $name
+
+        /// Runs for everything that matches `watch`, and again when it changes.
+        pub fn look(item: edit.Item) needs { edit.Look } {
+            if edit.mentions(item.text(), "words, to, hide") { edit.Look.hide(item) }
+        }
+
+        """)?
+    say("Made $dir. Write edit.json and edit.blood, then run: bite build")
+    // Two edits that change the same thing would fight, and nobody would know why.
+    if read_index(at.root) is .Some(index) {
+        for k in 0..index.edits.len() {
+            let it = index.edits[k]
+            for s in 0..it.sites.len() {
+                if host(it.sites[s]) != host(site) { continue }
+                say("There's also ${it.name} on ${host(site)}: ${it.title}. If this is about the same things, change that one and remove $name.")
+                break
+            }
+        }
+    }
+    let notes = "${at.home}/notes/${host(site)}.md"
+    if std.sys.Fs.exists(notes)? { print("\n${std.sys.Fs.read_text(notes)?}") }
+    true
+}
+
+priv fn build_and_say(at: Places) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    let start = std.sys.Clock.now()
+    let done = build(at)?
+    let took = (std.sys.Clock.now() - start) / 100000000
+    if done.changed.is_empty() {
+        if done.fine { say("Nothing changed.") }
+    } else {
+        let passed = match done.tests { 0u64 => "", 1u64 => " Its test passes.", _ => " All ${done.tests} tests pass." }
+        say("Built ${std.text.join(done.changed, ", ")} in ${took / 10}.${took % 10} s.$passed Open pages change by themselves in about a second.")
+        if read_index(at.root) is .Some(index) {
+            for k in 0..index.edits.len() {
+                let it = index.edits[k]
+                if !done.changed.contains(it.name) { continue }
+                if !(it.can.click.is_empty() && it.can.write.is_empty() && it.can.open.is_empty()) {
+                    say("${it.name} can press or write things, so the browser asks once before it turns on. Tell them to press \"Turn on\", in the small window under the Bite icon.")
+                }
+            }
+        }
+    }
+    done.fine
+}
+
+/// A build, and then their own repo, if they have one.
+priv fn build_and_save(at: Places) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    if !build_and_say(at)? { return false }
+    if has_repo(at)? {
+        if once(at)?.news { return build_and_say(at)? }
+    } else if folders("${at.root}/edits").len() > 2u64 && !std.sys.Fs.exists("${at.home}/offered")? {
+        std.sys.write_text("${at.home}/offered", "")?
+        say("""
+
+            Once they've seen it work, ask them this, one time: "Want me to save your edits in a private GitHub repo of your own? You'd have a backup, and the same edits on your other computers."
+            If they say yes, run: bite repo
+            """)
+    }
+    true
+}
+
+priv fn sync(at: Places, watch: bool) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
+    if !has_repo(at)? { say("There's no GitHub repo for these edits yet. Make one with: bite repo"); return false }
+    if !watch {
+        let got = once(at)?
+        if !got.fine { return false }
+        if got.news { return build_and_say(at)? }
+        say("Everything is up to date.")
+        return true
+    }
+    say("Getting every change from GitHub as it comes. Stop with Ctrl-C.")
+    loop {
+        if once(at)?.news { let _ = build_and_say(at)? }
+        std.time.sleep(std.time.seconds(3i64))
+    }
+}
+
+priv fn list(at: Places) -> bool needs { std.sys.Fs, std.sys.Stdio } {
+    let .Some(index) = read_index(at.root) else { say("Nothing built yet. Run: bite build"); return false }
+    for k in 0..index.edits.len() {
+        let it = index.edits[k]
+        print("${it.name}  ${it.title}  (${std.text.join(it.sites, ", ")})")
+        if !it.about.is_empty() { print("    ${it.about}") }
+    }
+    true
+}
+
+priv fn take_out(at: Places, name: str) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio } fails { std.sys.IoError, std.Malformed } {
+    let dir = "${at.root}/edits/$name"
+    if !good_name(name) || !std.sys.Fs.exists(dir)? { say("There's no edit called $name."); return false }
+    std.sys.Fs.remove_tree(dir)?
+    let _ = build(at)?
+    say("Removed $name. The browser stops using it by itself.")
+    if has_repo(at)? { let _ = once(at)? }
+    true
+}
+
+pub fn main() -> u8 {
+    provide { std.sys.Host } {
+        let args = std.os.args()
+        let home = std.sys.Env.var("BITE_HOME") ?? "."
+        let root = std.sys.Env.var("BITE") ?? "${std.sys.Env.var("HOME") ?? "."}/bite"
+        let at = Places { root: move root, home: move home }
+        let command = if args.len() > 0u64 { args[0].clone() } else { "" }
+        let done = try {
+            if !std.sys.Fs.exists("${at.root}/.bite")? && command != "help" && command != "guide" {
+                say("There's no Bite folder in ${at.root}. Install it again, or set BITE to where it is.")
+                return 1u8
+            }
+            match command {
+                "new" => if args.len() == 3u64 || args.len() == 4u64 { create(at, args[1], args[2], if args.len() == 4u64 { args[3].clone() } else { "" })? } else { say(HELP); false },
+                "build" => if args.len() == 2u64 && args[1] == "--only" { build_and_say(at)? } else { build_and_save(at)? },
+                "list" => list(at),
+                "remove" => if args.len() == 2u64 { take_out(at, args[1])? } else { say(HELP); false },
+                "sync" => sync(at, args.len() == 2u64 && args[1] == "--watch")?,
+                "repo" => make_repo(at, if args.len() == 2u64 { args[1].clone() } else { "" })?,
+                "guide" => { print(std.sys.Fs.read_text("${at.home}/skill/SKILL.md")?); true }
+                "" | "help" | "--help" | "-h" => { say(HELP); true }
+                _ => { say("There's no `$command`.\n\n$HELP"); false }
+            }
+        } catch {
+            std.sys.IoError { kind, path } => { say("$path: $kind"); false }
+            std.Malformed { .. } => { say("A file isn't valid text."); false }
+        }
+        if done { 0u8 } else { 1u8 }
+    }
+}
