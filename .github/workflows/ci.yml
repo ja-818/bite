@@ -27,4 +27,5 @@ jobs:
       - run: cd site && blood run page
       - run: npm test
       - name: Install it like a new person, and use it on two computers
+        timeout-minutes: 8
         run: sh test/install.sh

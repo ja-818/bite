@@ -88,7 +88,8 @@ mv "$home/start.new" "$home/start.html"
 browser=""
 if [ "$(uname -s)" = Darwin ]; then
   for name in "Google Chrome" "Brave Browser" "Microsoft Edge" Arc Chromium; do
-    [ -d "/Applications/$name.app" ] && open -a "$name" "$home/start.html" 2>/dev/null && { browser=$name; break; }
+    # Not waiting for it: a browser that starts with a question of its own would keep this here forever.
+    [ -d "/Applications/$name.app" ] && { browser=$name; nohup open -a "$name" "$home/start.html" >/dev/null 2>&1 </dev/null & break; }
   done
 elif [ -n "${WAYLAND_DISPLAY:-}${DISPLAY:-}" ]; then
   for name in google-chrome-stable google-chrome chromium chromium-browser brave brave-browser microsoft-edge-stable; do
