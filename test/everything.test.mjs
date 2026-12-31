@@ -31,7 +31,7 @@ test("keys move around, act on the item they're at, and leave typing alone", asy
   await page.keyboard.type("jo");
   assert.match(await page.evaluate(() => document.querySelector("input").value), /jo|tick/);
   assert.equal(page.url(), LIST);
-  await page.evaluate(() => document.activeElement.blur());
+  await page.evaluate(() => document.querySelector("input").remove()); // Or the timer goes back to it before the next key.
   await page.evaluate(() => document.querySelector("[data-bite-at]").scrollIntoView());
   await page.keyboard.press("o");
   await page.waitForURL("https://every.example/item/n3");

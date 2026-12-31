@@ -1,5 +1,5 @@
 // Opens the extension in a real Chrome, with a folder of edits, on pages you make up.
-import { cpSync, existsSync, mkdirSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
+import { cpSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join } from "node:path";
 import { chromium } from "playwright-core";
@@ -19,8 +19,6 @@ export async function open(t, built, pages, { headers = {}, dark = false, viewpo
   cpSync(built, extension, { recursive: true });
   if (!closed) writeFileSync(join(extension, "page.js"), readFileSync(join(extension, "page.js"), "utf8").replaceAll('mode: "closed"', 'mode: "open"'));
   change?.(extension);
-  mkdirSync(join(dir, "profile/Default"), { recursive: true }); // Developer mode, as everyone who loads a folder has.
-  writeFileSync(join(dir, "profile/Default/Preferences"), JSON.stringify({ extensions: { ui: { developer_mode: true } } }));
   const browser = await chromium.launchPersistentContext(join(dir, "profile"), {
     executablePath: chrome,
     channel: chrome ? undefined : "chromium",
@@ -32,6 +30,11 @@ export async function open(t, built, pages, { headers = {}, dark = false, viewpo
     args: ["--headless=new", `--disable-extensions-except=${extension}`, `--load-extension=${extension}`, "--disable-features=DisableLoadExtensionCommandLineSwitch"],
   });
   t.after(async () => { await browser.close(); rmSync(dir, { recursive: true, force: true }); });
+  // Everyone who loads a folder has Developer mode on. Without it, Chrome turns the extension off when it updates itself.
+  const settings = await browser.newPage();
+  await settings.goto("chrome://extensions");
+  await settings.evaluate(() => chrome.developerPrivate.updateProfileConfiguration({ inDeveloperMode: true }));
+  await settings.close();
   await browser.route(/^https?:/, async (route) => {
     const address = route.request().url().split("#")[0];
     const page = pages[address] ?? pages[address.split("?")[0]];
