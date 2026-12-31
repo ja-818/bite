@@ -74,7 +74,7 @@ priv fn build_and_say(at: Places) -> bool needs { std.sys.Fs, std.sys.Process, s
         if read_index(at.root) is .Some(index) {
             for k in 0..index.edits.len() {
                 let it = index.edits[k]
-                if !done.changed.contains(it.name) { continue }
+                if !done.changed.contains(it.name) || it.name == "hacker_news" { continue } // Ours is on from the start.
                 if !(it.can.click.is_empty() && it.can.write.is_empty() && it.can.open.is_empty()) {
                     say("${it.name} can press or write things, so the browser asks once before it turns on. Tell them to press \"Turn on\", in the small window under the Bite icon.")
                 }

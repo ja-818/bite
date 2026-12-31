@@ -28,6 +28,14 @@ priv fn is_void(tag: str) -> bool {
     }
 }
 
+/// Elements that go inside a line, so nothing separates them from the word before.
+priv fn is_inline(tag: str) -> bool {
+    match tag {
+        "a" | "abbr" | "b" | "bdi" | "cite" | "code" | "em" | "font" | "i" | "img" | "kbd" | "mark" | "q" | "s" | "small" | "span" | "strong" | "sub" | "sup" | "time" | "u" | "wbr" => true,
+        _ => false,
+    }
+}
+
 /// Elements whose text is code, not page text, and is written out unescaped.
 priv fn is_raw(tag: str) -> bool {
     match tag { "script" | "style" | "noscript" | "iframe" => true, _ => false }
@@ -201,6 +209,31 @@ pub fn Doc.text(d: Doc, node: u64) -> str {
     for k in node..d.nodes[node].end {
         let it = d.nodes[k]
         if it.is_text { d.unescape(it.lo, it.hi, mut out) }
+    }
+    out
+}
+
+/// The same, with a space between blocks, so the last word of a name doesn't stick to the first of a post.
+pub fn Doc.words(d: Doc, node: u64) -> str {
+    let out = ""
+    let ends: Vec<u64> = [] // Of the blocks around where we are.
+    let apart = false
+    for k in node..d.nodes[node].end {
+        while !ends.is_empty() && ends[ends.len() - 1u64] <= k {
+            ends.truncate(ends.len() - 1u64)
+            apart = true
+        }
+        let it = d.nodes[k]
+        if !it.is_text {
+            if !is_inline(d.html[it.lo..it.hi].clone()) {
+                ends.push(it.end)
+                apart = true
+            }
+            continue
+        }
+        if apart && !out.is_empty() && !is_space(out.byte(out.len() - 1u64)) { out.push(" ") }
+        apart = false
+        d.unescape(it.lo, it.hi, mut out)
     }
     out
 }

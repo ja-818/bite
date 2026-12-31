@@ -9,11 +9,14 @@ pub struct Item {
     pub doc: Doc
 }
 
-/// Everything it says.
-pub fn Item.text(it: Item) -> str { it.doc.text(ROOT).trim() }
+/// Everything it says, with a space between one block and the next.
+pub fn Item.text(it: Item) -> str { it.doc.words(ROOT).trim() }
 
 /// What the first match inside says, or an empty string: `post.text_of(".title a")`.
-pub fn Item.text_of(it: Item, selector: str) -> str { it.doc.text_of(ROOT, selector) }
+pub fn Item.text_of(it: Item, selector: str) -> str {
+    let .Some(hit) = it.doc.first(ROOT, selector) else { return "" }
+    it.doc.words(hit).trim()
+}
 
 /// An attribute of the first match inside, or an empty string: `post.attr_of("a.author", "href")`.
 pub fn Item.attr_of(it: Item, selector: str, name: str) -> str {

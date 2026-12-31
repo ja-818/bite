@@ -41,3 +41,9 @@ test "a call is read" {
     assert run.kept[0u64].value == "yes"
     assert run.items[0u64].id == 7u64 && run.items[0u64].text() == "hi" && run.items[0u64].url == "https://x.com/"
 }
+
+test "text keeps blocks apart, and words whole" {
+    let it = sample("<article><div>Ana <b>Prado</b></div><div>@ana</div><p>I l<b>o</b>ve <a>#blood</a>, a lot<br>really</p></article>")
+    assert it.text() == "Ana Prado @ana I love #blood, a lot really"
+    assert it.text_of("p") == "I love #blood, a lot really"
+}

@@ -101,7 +101,7 @@ echo "Bite is installed. The rest of it is still downloading in the background (
 echo
 if [ -n "$browser" ]; then
   cat <<TEXT
-NOW, before anything else, tell the person: "I opened a page in $browser with three clicks for you. Only you can do them, and it's once."
+NOW, before anything else, tell the person: "I opened a page in your browser. It shows three clicks that only you can do, just this once."
 If they don't see it, these are the clicks:
 TEXT
 elif [ -n "$edits" ]; then echo "NOW, tell the person to do these three clicks, once:"

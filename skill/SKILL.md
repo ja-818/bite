@@ -83,7 +83,7 @@ test "the button answers" {
 ```
 
 **Reading an item** (it's a copy, so reading is free):
-`post.text()` (all of it: names, buttons, quotes), `post.text_of(".title a")` and `post.attr_of("a", "href")` (of the first match, or `""`), `post.has(".ad")`, `post.count("img")`, `post.url` (the page's address), and `edit.mentions(text, "words, or phrases")`: whole words, any case.
+`post.text()` (all of it: names, buttons, quotes), `post.text_of(".title a")` and `post.attr_of("a", "href")` (of the first match, or `""`), `post.has(".ad")`, `post.count("img")`, `post.url` (the page's address), and `edit.mentions(text, "words, or phrases")`: whole words, any case. "blood" is in "#blood" and "main.blood", and not in "bloodless".
 Selectors can be tags, `.class`, `#id`, `[attr]`, `[attr=value]`, `[attr^=start]`, with spaces and commas. No `:not()` or `:has()`: use `has` and `!`. (`watch` takes any CSS.)
 
 **What it can do.** Each needs its word in `needs { }`:

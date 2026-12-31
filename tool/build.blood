@@ -47,7 +47,7 @@ pub fn explain(said: str) -> str {
     let kept = 0u64
     for k in 0..lines.len() {
         let line = lines[k]
-        if line.trim().is_empty() || line.starts_with("query-v2") || line.starts_with("listed=") || line.starts_with("refused request") { continue }
+        if line.trim().is_empty() || line.starts_with("query-v2") || line.starts_with("listed=") || line.trim().starts_with("rerun: ") || line.starts_with("refused request") { continue }
         kept += 1u64
         if kept > 50u64 { break }
         out.push(line)
@@ -61,6 +61,19 @@ pub fn explain(said: str) -> str {
         }
     }
     out
+}
+
+/// The line of a test that wasn't true. Blood only says which one it was.
+priv fn failed_line(root: str, said: str) -> str needs { std.sys.Fs } fails { std.sys.IoError, std.Malformed } {
+    let at = std.text.find_from(said, "assert failed in ", 0u64) catch { NotFound => return "" }
+    let lo = std.text.find_from(said, "(edits/", at) catch { NotFound => return "" }
+    let hi = std.text.find_from(said, ")", lo) catch { NotFound => return "" }
+    let place = said[lo + 1u64..hi].clone().split(":")
+    if place.len() != 2u64 { return "" }
+    let file = std.sys.Fs.read_text("$root/${place[0]}")?
+    let lines = file.split("\n")
+    for k in 0..lines.len() { if "${k + 1u64}" == place[1] { return "This isn't true:  ${lines[k].trim()}\n" } }
+    ""
 }
 
 pub struct Places {
@@ -182,7 +195,7 @@ pub fn build(at: Places) -> Built needs { std.sys.Fs, std.sys.Process, std.sys.E
             if !said.contains("edits/$name/") && !said.contains(".glue/$name/") && said.contains("--> edits/") {
                 say("$name has to wait until the edit with the mistake is fixed.\n") // Blood reads them all together.
             } else {
-                say("$name doesn't work yet:\n${explain(said)}")
+                say("$name doesn't work yet:\n${explain(said)}${failed_line(root, said)?}")
             }
             broken.push(move name)
         }
