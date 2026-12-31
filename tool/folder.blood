@@ -200,7 +200,7 @@ pub fn read_edit(root: str, name: str, library: str) -> Edit needs { std.sys.Fs 
     if odd_selector(source) is .Some(odd) { fail Problem { text: "edits/$name reads the item with a selector that has `$odd...)`, which it can't. Use tags, classes, ids and [attributes], and `!item.has(...)` for the rest." } }
     let kind = if source.contains("pub fn app(") { "draw" } else if source.contains("pub fn paint(") { "paint" } else if has.is_empty() { "style" } else { "live" }
     if (kind == "draw" || kind == "paint") && name != "dark" && name != "hacker_news" {
-        fail Problem { text: "edits/$name has a `pub fn app` or `pub fn paint`. Only the two edits that come with Bite can draw or color a whole page. Use look, tap, key and tick, or a style.css." }
+        fail Problem { text: "edits/$name has a `pub fn app` or `pub fn paint`. Only the two edits that come with OpenExtension can draw or color a whole page. Use look, tap, key and tick, or a style.css." }
     }
     let css = if std.sys.Fs.exists("$dir/style.css")? { std.sys.Fs.read_text("$dir/style.css")? } else { "" }
     if css_problem(css) { fail Problem { text: "edits/$name/style.css could load something from the internet, and an edit can't. Take out @import and every url() that isn't data:, and write an id that starts with a digit as [id='1a']." } }
@@ -226,7 +226,7 @@ pub fn read_edit(root: str, name: str, library: str) -> Edit needs { std.sys.Fs 
 /// edit.json, so Blood refuses to build one that uses more.
 pub fn glue(entry: Entry) -> str {
     let name = entry.name
-    let top = "/// Made by bite from edits/$name. Changes here are lost.\nnamespace ${name}_glue\n\n"
+    let top = "/// Made by openextension from edits/$name. Changes here are lost.\nnamespace ${name}_glue\n\n"
     if entry.kind == "draw" {
         return """
             $top@export("bw_call")

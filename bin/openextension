@@ -10,17 +10,20 @@ home=$(cd "$(dirname "$me")/.." && pwd)
 case ${1:-} in
   update) curl -fsSL "$(cat "$home/from")/install.sh" | sh; exit ;;
   uninstall)
-    [ "$home" = "$HOME/.bite" ] || { echo "This isn't an installed Bite: $home" >&2; exit 1; }
-    rm -rf "$home" "$HOME/.local/bin/bite" "$HOME/.claude/skills/bite" "$HOME/.agents/skills/bite"
-    echo "Bite is gone. Take it out of the browser too, in chrome://extensions. The edits are still in ${BITE:-$HOME/bite}, and Blood in ~/.blood."
+    [ "$home" = "$HOME/.openextension" ] || { echo "This isn't an installed OpenExtension: $home" >&2; exit 1; }
+    desktop="$HOME/Desktop"
+    if command -v xdg-user-dir >/dev/null; then desktop=$(xdg-user-dir DESKTOP); fi
+    [ ! -L "$desktop/OpenExtension" ] || rm "$desktop/OpenExtension"
+    rm -rf "$home" "$HOME/.local/bin/openextension" "$HOME/.claude/skills/openextension" "$HOME/.agents/skills/openextension"
+    echo "OpenExtension is gone. Take it out of the browser too, in chrome://extensions. The edits are still in ${OPENEXTENSION:-$HOME/openextension}, and Blood in ~/.blood."
     exit ;;
 esac
-export BITE_HOME="$home" PATH="$HOME/.blood/bin:$PATH"
+export OPENEXTENSION_HOME="$home" PATH="$HOME/.blood/bin:$PATH"
 export BLOOD_WASM_LD="$home/bin/wasm-ld" BLOOD_TOOLCHAIN_AUTO=1
 [ "$(uname -s)" = Darwin ] || export BLOOD_CC="$home/bin/clang" # A Mac has its own, from the same place as its git.
 
 if [ ! -x "$home/bin/tool" ]; then
-  [ -f "$home/setup.log" ] || { echo "Bite isn't installed all the way. Run its install command again." >&2; exit 1; }
+  [ -f "$home/setup.log" ] || { echo "OpenExtension isn't installed all the way. Run its install command again." >&2; exit 1; }
   echo "Still getting ready, the first time only..." >&2
   while [ ! -x "$home/bin/tool" ]; do
     if [ -f "$home/setup.failed" ]; then cat "$home/setup.log" >&2; exit 1; fi

@@ -23,7 +23,7 @@ const light = (page, what = "body") => page.evaluate((what) => {
   const [r, g, b] = getComputedStyle(el).backgroundColor.match(/[\d.]+/g).map(Number);
   return (r + g + b) / 765;
 }, what);
-const painted = (page) => page.evaluate(() => document.querySelectorAll("style[data-bite=dark]").length);
+const painted = (page) => page.evaluate(() => document.querySelectorAll("style[data-oe=dark]").length);
 
 test("a light site turns dark with the computer, and the style can be picked", async (t) => {
   const b = await open(t, BUILT, pages, { dark: true, headers: HEADERS });
@@ -45,7 +45,7 @@ test("light computers stay light, unless you ask for dark", async (t) => {
   await until(async () => (await light(b.page)) < 0.15, "dark");
   await b.clickIcon();
   await until(async () => (await light(b.page)) > 0.9, "the original, after a click on the icon");
-  assert.equal(await b.page.evaluate(() => document.querySelectorAll("[data-bite-s]").length), 0);
+  assert.equal(await b.page.evaluate(() => document.querySelectorAll("[data-oe-s]").length), 0);
 });
 
 test("sites that are dark already stay as they are", async (t) => {

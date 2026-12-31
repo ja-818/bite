@@ -37,8 +37,8 @@ function read() {
     for (const el of document.querySelectorAll(`[${attribute}]`)) old.add(`:where([${attribute}=${JSON.stringify(el.getAttribute(attribute))}]) { ${property}: ${el.getAttribute(attribute)} }\n`);
   let css = [...old].join("");
   document.querySelectorAll("[style]").forEach((el, i) => {
-    el.dataset.biteS = i;
-    css += `[data-bite-s="${i}"] { ${el.getAttribute("style")} }\n`;
+    el.dataset.oeS = i;
+    css += `[data-oe-s="${i}"] { ${el.getAttribute("style")} }\n`;
   });
   for (const sheet of document.styleSheets) for (const rule of sheet.cssRules) css += rule.cssText + "\n";
   return css;

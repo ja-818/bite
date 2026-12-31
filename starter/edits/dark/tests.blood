@@ -75,7 +75,7 @@ test "keyframes are written whole, or not at all" {
     assert painted("@keyframes a { from { opacity: 0; } } @keyframes b { from { opacity: 0; color: #000; } }") == "@keyframes b{from{opacity:0;color:#ffffff;}\n}"
 }
 
-test "what's written on an element still wins" { assert painted("[data-bite-s=\"3\"] { color: #000; }") == "[data-bite-s=\"3\"]{color:#ffffff !important;}" }
+test "what's written on an element still wins" { assert painted("[data-oe-s=\"3\"] { color: #000; }") == "[data-oe-s=\"3\"]{color:#ffffff !important;}" }
 
 test "every way to write a color" {
     for white in ["#fff", "#FFFF", "#ffffff", "#ffffffff", "white", "rgb(255 255 255)", "rgba(100%, 100%, 100%, 1)", "hsl(0deg 0% 100%)", "hsla(0, 0%, 100%, 100%)", "oklch(1 0 0)", "oklab(100% 0 0)"] {

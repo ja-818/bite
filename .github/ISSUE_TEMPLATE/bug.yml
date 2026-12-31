@@ -5,6 +5,6 @@ body:
     attributes: { label: What happened, description: "What did you ask your AI for, on which site, and what did you see?" }
     validations: { required: true }
   - type: textarea
-    attributes: { label: What it said, description: "What `bite build` or the card in the page said. For a problem while installing, the end of ~/.bite/setup.log.", render: text }
+    attributes: { label: What it said, description: "What `openextension build` or the card in the page said. For a problem while installing, the end of ~/.openextension/setup.log.", render: text }
   - type: input
     attributes: { label: Your computer and browser, placeholder: "macOS 26 on Apple Silicon, Chrome" }

@@ -1,10 +1,10 @@
-# Working on Bite
+# Working on OpenExtension
 
-To write an edit, read `skill/SKILL.md`. This is about Bite itself.
+To write an edit, read `skill/SKILL.md`. This is about OpenExtension itself.
 
 - `lib/edit/` is what an edit can use: reading an item (`doc`, `item`), the powers (`powers`), and the messages to the page (`run`, `drawn`).
 - `player/` is the extension, and all the JavaScript there is. `page.js` runs in every page and does what edits ask, `engine.js` runs them in a hidden frame, `worker.js` is behind the icon, and `ask.html` is the question before an edit turns on. A page is never trusted: see `SECURITY.md`, and `test/safe.test.mjs`, which attacks it.
-- `tool/` is the `bite` command, in Blood. `bin/` starts it, and `bin/setup` gets Blood and Zig without a password.
+- `tool/` is the `openextension` command, in Blood. `bin/` starts it, and `bin/setup` gets Blood and Zig without a password.
 - `starter/` is the folder people start with. `examples/` isn't installed as edits.
 - `skill/SKILL.md` is the guide every AI gets, and `notes/SITE.md` what's known about a site. `new` prints the notes.
 - `site/` is the landing page, also in Blood: `cd site && blood run page` puts it in `site/out`. Pushing to main publishes it.

@@ -79,7 +79,7 @@ priv fn failed_line(root: str, said: str) -> str needs { std.sys.Fs } fails { st
 pub struct Places {
     /// The person's folder.
     pub root: str
-    /// Where Bite itself is.
+    /// Where OpenExtension itself is.
     pub home: str
 }
 
@@ -192,7 +192,8 @@ pub fn build(at: Places) -> Built needs { std.sys.Fs, std.sys.Process, std.sys.E
             if worked(results[k]) || broken.contains(name) { continue }
             fine = false
             let said = "${results[k].stdout}${results[k].stderr}"
-            if !said.contains("edits/$name/") && !said.contains(".glue/$name/") && said.contains("--> edits/") {
+            let its = said.contains("edits/$name/") || said.contains(".glue/$name/") || said.contains("refused $name.") || said.contains("refused ${name}_glue.")
+            if !its && (said.contains("--> edits/") || said.contains("refused ")) {
                 say("$name has to wait until the edit with the mistake is fixed.\n") // Blood reads them all together.
             } else {
                 say("$name doesn't work yet:\n${explain(said)}${failed_line(root, said)?}")

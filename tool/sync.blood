@@ -2,7 +2,7 @@
 /// checks and builds it for itself.
 namespace tool
 
-priv const NAME: str = "my-bites"
+priv const NAME: str = "my-extension"
 
 /// Never waits for a password nobody would see it ask for.
 priv fn run(root: str, program: str, args: [str]) -> std.sys.Output needs { std.sys.Process } fails { std.sys.IoError } {
@@ -56,7 +56,7 @@ pub fn once(at: Places) -> Synced needs { std.sys.Process, std.sys.Stdio } fails
     let pull = git(root, ["pull", "--rebase", "-q", "origin", "main"])?
     if !did(pull) {
         let _ = git(root, ["rebase", "--abort"])?
-        say(if pull.stderr.contains("CONFLICT") || pull.stdout.contains("CONFLICT") { "The same edit was changed on two computers. In $root, run `git pull --rebase`, keep the right lines, and then `bite sync`.\n${pull.stdout}" } else { "Couldn't reach the GitHub repo. It's all still saved here.\n${pull.stderr}" })
+        say(if pull.stderr.contains("CONFLICT") || pull.stdout.contains("CONFLICT") { "The same edit was changed on two computers. In $root, run `git pull --rebase`, keep the right lines, and then `openextension sync`.\n${pull.stdout}" } else { "Couldn't reach the GitHub repo. It's all still saved here.\n${pull.stderr}" })
         return Synced { fine: false, news: false }
     }
     let news = git(root, ["rev-parse", "HEAD"])?.stdout != before
@@ -94,8 +94,8 @@ pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sy
                 GitHub's own command, `gh`, isn't on this computer. Ask them which they prefer:
                   - They make an empty private repo here, and give you its address:
                       https://github.com/new?name=$name&visibility=private
-                    Then run: bite repo ADDRESS
-                  - Or you install gh (https://cli.github.com), they run `gh auth login -h github.com -p https -w`, and you run: bite repo
+                    Then run: openextension repo ADDRESS
+                  - Or you install gh (https://cli.github.com), they run `gh auth login -h github.com -p https -w`, and you run: openextension repo
                 """)
             return false
         }
@@ -105,13 +105,13 @@ pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sy
 
                     gh auth login -h github.com -p https -w
 
-                Then run `bite repo` again. Without an account they can make one at https://github.com/signup, or skip this: everything else works without it.
+                Then run `openextension repo` again. Without an account they can make one at https://github.com/signup, or skip this: everything else works without it.
                 """)
             return false
         }
         // So git can use the same login, only in this folder.
         let _ = git(root, ["config", "credential.https://github.com.helper", "!gh auth git-credential"])?
-        let made = run(root, "gh", ["repo", "create", name.clone(), "--private", "--source", ".", "--push", "--description", "My edits to the web, made with Bite"])?
+        let made = run(root, "gh", ["repo", "create", name.clone(), "--private", "--source", ".", "--push", "--description", "My edits to the web, made with OpenExtension"])?
         if !did(made) {
             let _ = git(root, ["remote", "remove", "origin"])?
             if made.stderr.contains("already exists") {
@@ -121,7 +121,7 @@ pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sy
                     They already have a repo called $name, maybe from another computer. Ask them:
                       - To use the edits in it here too:
                           mv $root $root.old && curl -fsSL $from/install.sh | sh -s -- --from $owner/$name
-                      - To make another one: bite repo ANOTHER-NAME
+                      - To make another one: openextension repo ANOTHER-NAME
                     """)
             } else { say("GitHub didn't make it:\n${made.stderr}") }
             return false
@@ -133,7 +133,7 @@ pub fn make_repo(at: Places, which: str) -> bool needs { std.sys.Process, std.sy
         Their edits are in $whole${if which.contains("/") { "" } else { ", and only they can see it" }}. Every build saves there by itself from now on.
         To have them on another computer, they send this to their AI there:
 
-            Install Bite with my edits. Run this and do what it prints:
+            Install OpenExtension with my edits. Run this and do what it prints:
             curl -fsSL $from/install.sh | sh -s -- --from ${whole.replace("https://github.com/", "")}
         """)
     true

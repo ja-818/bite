@@ -157,7 +157,7 @@ priv fn Painter.open(mut p: Painter, css: str, from: u64, to: u64, mut open: Vec
     let at = p.out.len()
     p.out.push_str(start)
     p.out.push_byte('{')
-    open.push(Block { at, body: p.out.len(), inline: start.starts_with("[data-bite-s="), from, to, frames, colors: p.colors })
+    open.push(Block { at, body: p.out.len(), inline: start.starts_with("[data-oe-s="), from, to, frames, colors: p.colors })
 }
 
 priv fn Painter.close(mut p: Painter, mut open: Vec<Block>) {

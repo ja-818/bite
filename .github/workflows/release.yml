@@ -19,5 +19,5 @@ jobs:
           [ "$RUNNER_OS" = macOS ] || echo "BLOOD_CC=$PWD/bin/clang" >>"$GITHUB_ENV"
       - run: grep -q "\"version\". \"${GITHUB_REF_NAME#v}\"" player/manifest.json
       - run: ./make-release.sh "https://github.com/$GITHUB_REPOSITORY/releases/latest/download"
-      - run: gh release create "$GITHUB_REF_NAME" .build/release/install.sh .build/release/bite.tar.gz --generate-notes
+      - run: gh release create "$GITHUB_REF_NAME" .build/release/install.sh .build/release/openextension.tar.gz --generate-notes
         env: { GH_TOKEN: "${{ github.token }}" }

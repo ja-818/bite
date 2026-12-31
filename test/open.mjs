@@ -9,12 +9,12 @@ import { powers } from "../player/powers.js";
 export const chrome = process.env.CHROME ?? [chromium.executablePath(), "/usr/bin/chromium"].find(existsSync);
 
 /**
- * `built` is what `bite build` made. `pages` maps an address to its HTML, or to `(request) => html`.
+ * `built` is what `openextension build` made. `pages` maps an address to its HTML, or to `(request) => html`.
  * `t` is the test, so Chrome closes even when it fails. With `fresh`, it's as someone who just installed it.
  * What the extension puts in a page is closed to it, and to tests, so here it's open. Not with `closed`.
  */
 export async function open(t, built, pages, { headers = {}, dark = false, viewport = { width: 1200, height: 800 }, change, fresh, closed } = {}) {
-  const dir = mkdtempSync(join(tmpdir(), "bite-"));
+  const dir = mkdtempSync(join(tmpdir(), "openextension-"));
   const extension = join(dir, "built");
   cpSync(built, extension, { recursive: true });
   if (!closed) writeFileSync(join(extension, "page.js"), readFileSync(join(extension, "page.js"), "utf8").replaceAll('mode: "closed"', 'mode: "open"'));

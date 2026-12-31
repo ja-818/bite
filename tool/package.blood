@@ -1,4 +1,4 @@
-/// `bite`: starts edits, checks and builds them, and keeps the folder in sync with GitHub.
+/// `openextension`: starts edits, checks and builds them, and keeps the folder in sync with GitHub.
 Package {
     name: "tool"
     entry: "tool.main"

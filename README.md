@@ -1,24 +1,30 @@
-[![Bite any website](site/public/og.png)](https://ja-818.github.io/bite/)
+[![OpenExtension: change any website by telling your AI](site/public/og.png)](https://ja-818.github.io/openextension/)
 
-# Bite
+# OpenExtension
 
-Change any website by telling your AI. "Only show posts about Blood on X." "Hide the sidebar." "Press j for the next one." It writes the change, and the page you have open changes by itself.
+One Chrome extension, and your AI writes what it does. "Only show posts about Blood on X." "Hide the sidebar." "Press j for the next one." It writes the change, and the page you have open changes by itself. [Watch it, in a minute.](https://ja-818.github.io/openextension/)
 
 ## Start
 
 Send this to Claude Code, or to any agent that can run a command:
 
 ```
-Install Bite (https://github.com/ja-818/bite) so I can change any website by telling you.
+Install OpenExtension (https://github.com/ja-818/openextension) so I can change any website by telling you.
 Run this, do what it prints, then ask me what I want to change:
-curl -fsSL https://github.com/ja-818/bite/releases/latest/download/install.sh | sh
+curl -fsSL https://github.com/ja-818/openextension/releases/latest/download/install.sh | sh
 ```
 
-You do three clicks in your browser, once, and a page shows you where. It needs no password and no account. It's for Linux and Macs, in Chrome or any browser made from it.
+Then you do three clicks, once. A page opens and shows you:
+
+1. Open `chrome://extensions`.
+2. Turn on **Developer mode**, at the top right.
+3. Click **Load unpacked**, go to your desktop, pick the folder **OpenExtension**, and press Open.
+
+It needs no password and no account. It's for Linux and Macs, in Chrome or any browser made from it.
 
 ## What you get
 
-- **Your edits**, in `~/bite/edits`. Each is a few lines your AI wrote for one site. Read them, copy them, share them.
+- **Your edits**, in `~/openextension/edits`. Each is a few lines your AI wrote for one site. Read them, copy them, share them.
 - **Your own repo.** Say yes when your agent offers it, and your edits are saved in a private GitHub repo of yours, and work on your other computers.
 - **Dark mode** on every site, in five styles. It follows your computer until you say otherwise.
 - **Hacker News** you can actually read.
@@ -37,15 +43,15 @@ The JavaScript that touches the page is in `player/`, about 1,300 lines. Neither
 ## By hand
 
 ```sh
-bite new only_cats example.com article   # start an edit
-bite build                               # check, test and build it; the browser swaps it
-bite list
-bite remove only_cats
-bite repo                                # save them in a private GitHub repo of yours
-bite sync --watch                        # get every change from another computer
-bite guide                               # how to write one
-bite update
-bite uninstall                           # your edits stay in ~/bite
+openextension new only_cats example.com article   # start an edit
+openextension build                               # check, test and build it; the browser swaps it
+openextension list
+openextension remove only_cats
+openextension repo                                # save them in a private GitHub repo of yours
+openextension sync --watch                        # get every change from another computer
+openextension guide                               # how to write one
+openextension update
+openextension uninstall                           # your edits stay in ~/openextension
 ```
 
 There are more edits to copy from in [examples](examples).
@@ -57,6 +63,6 @@ There are more edits to copy from in [examples](examples).
 - Dark mode does the page, not what other sites embed in it.
 - Chrome's store isn't an option yet, so you load it by hand, once.
 
-## Working on Bite itself
+## Working on OpenExtension itself
 
 [CONTRIBUTING.md](CONTRIBUTING.md) has the short version, and [AGENTS.md](AGENTS.md) what an AI needs. MIT license. The font is Atkinson Hyperlegible, with its license next to it.

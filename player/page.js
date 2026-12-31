@@ -8,9 +8,9 @@
   // First of all: if an edit drew the last page of this site, or made it dark, it's about to do it with this
   // one too. So the original waits, hidden, in those colors, or it would show for a moment.
   const cover = new CSSStyleSheet();
-  const DARK = "bite-dark"; // The back of the last page made dark here.
+  const DARK = "oe-dark"; // The back of the last page made dark here.
   const coverDark = (back) => {
-    cover.replaceSync(`html { color-scheme: dark; background: ${back} !important; } @keyframes bite-cover { from, to { opacity: 0 } } html > body { animation: bite-cover 1.5s !important; }`);
+    cover.replaceSync(`html { color-scheme: dark; background: ${back} !important; } @keyframes oe-cover { from, to { opacity: 0 } } html > body { animation: oe-cover 1.5s !important; }`);
     if (!document.adoptedStyleSheets.includes(cover)) document.adoptedStyleSheets = [...document.adoptedStyleSheets, cover];
   };
   const uncover = () => { document.adoptedStyleSheets = document.adoptedStyleSheets.filter((sheet) => sheet !== cover); };
@@ -35,8 +35,9 @@
 
   // The extension was updated or loaded again: the page.js that was here before cleans up after itself. Only we
   // know the word, or a page could turn every edit off.
-  const AGAIN = `bite-again-${index.secret}`;
+  const AGAIN = `oe-again-${index.secret}`;
   dispatchEvent(new Event(AGAIN));
+  dispatchEvent(new Event(`bite-again-${index.secret}`)); // Its name until 0.2.
   const over = new AbortController();
   addEventListener(AGAIN, () => { for (const it of running.values()) it.stop(); over.abort(); }, { once: true });
 
@@ -60,8 +61,8 @@
       frame.onload = () => { frame.contentWindow.postMessage(index.secret, new URL(file("")).origin, [port2]); done(); };
     });
     // Its address says who this person is to a page that knows how to ask, so no page gets to see it.
-    const holder = document.createElement("bite-engine");
-    holder.dataset.bite = "engine";
+    const holder = document.createElement("oe-engine");
+    holder.dataset.oe = "engine";
     holder.style.cssText = "display:none!important";
     holder.attachShadow({ mode: "closed" }).append(frame);
     html.append(holder);
@@ -85,7 +86,7 @@
 
   const addStyle = (css) => {
     const style = document.createElement("style");
-    style.dataset.bite = "";
+    style.dataset.oe = "";
     style.textContent = css;
     html.append(style);
     return () => style.remove();
@@ -105,11 +106,11 @@
   const isTyping = ({ target, isComposing }) => isComposing || target.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(target.tagName);
 
   /** What an edit gets to read: no drawings, scripts or things of ours. */
-  const OURS = ["data-bite-seen", "data-bite-hide", "data-bite-rest", "data-bite-at", "data-mark"];
+  const OURS = ["data-oe-seen", "data-oe-hide", "data-oe-rest", "data-oe-at", "data-mark"];
   const slim = (el) => {
     const copy = el.cloneNode(true);
     for (const marked of [copy, ...copy.querySelectorAll(OURS.map((name) => `[${name}]`))]) for (const name of OURS) marked.removeAttribute(name);
-    for (const extra of copy.querySelectorAll("script, style, noscript, bite-button, bite-rest, [data-bite=engine], svg > *")) extra.remove();
+    for (const extra of copy.querySelectorAll("script, style, noscript, oe-button, oe-rest, [data-oe=engine], svg > *")) extra.remove();
     return copy.outerHTML;
   };
   /** Enough to tell if a piece changed, without keeping all of it. */
@@ -130,12 +131,12 @@
     p { margin: 0; } p + p { margin-top: 6px; opacity: .75; overflow-wrap: anywhere; }
     nav { display: flex; gap: 8px; margin-top: 12px; }
     button { all: unset; cursor: pointer; padding: 6px 14px; border-radius: 8px; background: light-dark(#0000000d, #ffffff1a); }
-    button:first-child { background: #d4143a; color: #fff; }
+    button:first-child { background: #e3291f; color: #fff; }
     button:focus-visible { outline: 2px solid; outline-offset: 2px; }`;
-  const [cards] = element("bite-cards", ":host { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; display: grid; gap: 10px; }", "<slot></slot>");
+  const [cards] = element("oe-cards", ":host { position: fixed; right: 16px; bottom: 16px; z-index: 2147483647; display: grid; gap: 10px; }", "<slot></slot>");
   /** A small card in the corner. Gives back which button was pressed, or null when it went away. */
   const card = (lines, buttons, ms) => new Promise((done) => {
-    const [el, root] = element("bite-card", CARD, "<div></div>");
+    const [el, root] = element("oe-card", CARD, "<div></div>");
     const box = root.querySelector("div");
     for (const line of lines) box.append(Object.assign(document.createElement("p"), { textContent: line }));
     const end = (value) => { el.remove(); if (!cards.childElementCount) cards.remove(); done(value); };
@@ -154,19 +155,19 @@
   });
 
   const report = async (edit, error) => {
-    console.warn(`Bite: ${edit.name} stopped.`, error);
+    console.warn(`OpenExtension: ${edit.name} stopped.`, error);
     tell({ failed: edit.title, error: error.message });
     const pressed = await card([`“${edit.title}” stopped`, error.message], ["Copy for my AI", "Close"], 20000);
     if (pressed === "Copy for my AI") {
-      navigator.clipboard.writeText(`The Bite edit "${edit.name}" stopped on ${location.href}: ${error.message}\nFix it.`);
+      navigator.clipboard.writeText(`The OpenExtension edit "${edit.name}" stopped on ${location.href}: ${error.message}\nFix it.`);
     }
   };
 
   const savePage = () => {
     const page = new Blob([`<!-- ${location.href} -->\n${slim(html)}`], { type: "text/html" });
-    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(page), download: `bite-${site}.html` });
+    const link = Object.assign(document.createElement("a"), { href: URL.createObjectURL(page), download: `openextension-${site}.html` });
     link.click();
-    card(["Saved in your downloads", `bite-${site}.html. Tell your AI to look at it.`], [], 5000);
+    card(["Saved in your downloads", `openextension-${site}.html. Tell your AI to look at it.`], [], 5000);
   };
 
   /** The first time a new or changed edit does its work, it says so. If it finds nothing to work on, it says that. */
@@ -244,9 +245,9 @@
       const to = at >= 0 && Math.abs(top(current) - line) < innerHeight ? all[at + way]
         : way > 0 ? (scrollY < 10 ? all[0] : all.find((el) => top(el) > line + 5)) : all.findLast((el) => top(el) < line - 5);
       if (!to) return;
-      current?.removeAttribute("data-bite-at");
+      current?.removeAttribute("data-oe-at");
       current = to;
-      to.setAttribute("data-bite-at", "");
+      to.setAttribute("data-oe-at", "");
       scrollBy({ top: top(to) - line, behavior: "instant" });
     };
     /** From a timer, the person may be typing somewhere else: they get their place back. */
@@ -286,11 +287,11 @@
     });
 
     const makeButton = (el, name, label, at) => {
-      const [button, root] = element("bite-button", `
+      const [button, root] = element("oe-button", `
         :host { display: inline-block; vertical-align: middle; }
         button { all: unset; box-sizing: border-box; cursor: pointer; padding: 3px 10px; border-radius: 99px; font: 600 12px/1.5 system-ui, sans-serif;
-          color: #d4143a; background: #d4143a1a; white-space: nowrap; transition: background .12s; }
-        button:hover { background: #d4143a33; } button:focus-visible { outline: 2px solid; }
+          color: #e3291f; background: #e3291f1a; white-space: nowrap; transition: background .12s; }
+        button:hover { background: #e3291f33; } button:focus-visible { outline: 2px solid; }
         button:active { transform: scale(.96); }`, `<button part="button" type="button"></button>`);
       button.setAttribute("name", name);
       const inner = root.querySelector("button");
@@ -306,22 +307,22 @@
     let inARow = 0;
     const rests = new Set();
     const rest = (el) => {
-      const [stop, root] = element("bite-rest", `
+      const [stop, root] = element("oe-rest", `
         :host { display: flex; min-height: 100vh; justify-content: center; color: GrayText; }
         div { padding: 48px 16px; text-align: center; } p { margin: 0 0 12px; }
-        button { all: unset; cursor: pointer; padding: 8px 18px; border-radius: 99px; font-weight: 600; background: #d4143a; color: #fff; }`,
+        button { all: unset; cursor: pointer; padding: 8px 18px; border-radius: 99px; font-weight: 600; background: #e3291f; color: #fff; }`,
         `<div><p></p><button type="button">Keep looking</button></div>`);
       root.querySelector("p").textContent = `“${edit.title}” hid the last ${ENOUGH}.`;
       root.querySelector("button").onclick = (e) => { e.stopPropagation(); inARow = 0; for (const each of [...rests]) each(); };
-      const end = () => { rests.delete(end); stop.remove(); el.removeAttribute("data-bite-rest"); };
+      const end = () => { rests.delete(end); stop.remove(); el.removeAttribute("data-oe-rest"); };
       rests.add(end);
-      el.setAttribute("data-bite-rest", "");
+      el.setAttribute("data-oe-rest", "");
       el.append(stop);
       return end;
     };
 
     const wear = (el, item, want) => {
-      word(el, "data-bite-hide", edit.name, want.hide);
+      word(el, "data-oe-hide", edit.name, want.hide);
       for (const name of new Set([...item.marks, ...want.marks])) word(el, "data-mark", name, want.marks.includes(name));
       item.marks = want.marks;
       for (const button of item.buttons) button.remove();
@@ -332,11 +333,11 @@
         item.rest = null;
       } else if (item.late && !item.want?.hide && ++inARow % ENOUGH === 0) item.rest = rest(el);
       item.want = want;
-      word(el, "data-bite-seen", edit.name, true);
+      word(el, "data-oe-seen", edit.name, true);
     };
     const forget = (el, item) => {
       wear(el, item, { hide: false, marks: [], buttons: [] });
-      word(el, "data-bite-seen", edit.name, false);
+      word(el, "data-oe-seen", edit.name, false);
       byId.delete(item.id);
       known.delete(el);
     };
@@ -402,8 +403,8 @@
 
     if (edit.watch && edit.has.includes("look")) {
       if (edit.hides) { // New items wait a moment to be looked at. If nothing comes, they show up on their own.
-        stops.push(addStyle(`@keyframes bite-wait { from, to { opacity: 0 } }
-          :is(${edit.watch}):not([data-bite-seen~="${edit.name}"]) { animation: bite-wait .6s }`));
+        stops.push(addStyle(`@keyframes oe-wait { from, to { opacity: 0 } }
+          :is(${edit.watch}):not([data-oe-seen~="${edit.name}"]) { animation: oe-wait .6s }`));
       }
       const eyes = new MutationObserver((records) => {
         for (const { target } of records) {
@@ -455,7 +456,7 @@
   const startDrawn = async (edit, stops, fail, it) => {
     const over = new AbortController();
     const { signal } = over;
-    stops.push(() => { over.abort(); html.dataset.biteDrawn = "off"; });
+    stops.push(() => { over.abort(); html.dataset.oeDrawn = "off"; });
     const may = (what, value) => {
       if (edit.can[what].some((one) => one === value || one === value.replace(/\d+/g, "{n}"))) return;
       throw new Error(`It tried to ${what} "${value}", and edit.json doesn't say it can.`);
@@ -484,7 +485,7 @@
     });
     uncover();
     if (drawn) it.wear = () => { const { theme, style } = look(); drawn.wear(theme, style); };
-    html.dataset.biteDrawn = drawn ? "on" : "off";
+    html.dataset.oeDrawn = drawn ? "on" : "off";
     if (!drawn) { it.aside = true; sync(); } // It doesn't know this page, so the others get it.
   };
 
@@ -541,11 +542,11 @@
     if (asked.has(edit.hash)) return;
     asked.add(edit.hash);
     if (document.hidden) await new Promise((done) => document.addEventListener("visibilitychange", done, { once: true }));
-    if ((await chrome.runtime.sendMessage({ ask: edit.name })) === "asked") card([`“${edit.title}” needs your yes`, "Click the Bite icon, next to the address bar."], [], 8000);
+    if ((await chrome.runtime.sendMessage({ ask: edit.name })) === "asked") card([`“${edit.title}” needs your yes`, "Click the OpenExtension icon, next to the address bar."], [], 8000);
   };
 
-  const OFF = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="30" fill="#8b8385"/><path fill="#fff" d="M22 28c12-6 24-6 34 0 3 28-3 54-15 76C28 82 20 56 22 28zM72 28c10-6 22-6 34 0 2 28-6 54-19 76C75 82 69 56 72 28z"/></svg>')}`;
-  const [corner, cornerRoot] = element("bite-corner", `
+  const OFF = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 128 128"><rect width="128" height="128" rx="30" fill="#8b8385"/><path d="M71.5 33.6A32 32 0 1 0 94.4 56.5" fill="none" stroke="#fff" stroke-width="17"/><rect x="82" y="25" width="21" height="21" rx="3" fill="#fff"/></svg>')}`;
+  const [corner, cornerRoot] = element("oe-corner", `
     :host { position: fixed; right: 14px; bottom: 14px; z-index: 2147483646; }
     button { all: unset; display: block; cursor: pointer; opacity: .75; transition: opacity .12s, transform .12s; }
     button:hover { opacity: 1; transform: scale(1.08); } button:focus-visible { outline: 2px solid; }
@@ -575,9 +576,9 @@
     tell({ on: isOn() });
   };
 
-  addStyle(`[data-bite-hide]:not([data-bite-rest]) { display: none !important; }
-    [data-bite-rest] { display: block !important; } [data-bite-rest] > :not(bite-rest) { display: none !important; }
-    [data-bite-at] { box-shadow: inset 3px 0 0 #d4143a !important; }`);
+  addStyle(`[data-oe-hide]:not([data-oe-rest]) { display: none !important; }
+    [data-oe-rest] { display: block !important; } [data-oe-rest] > :not(oe-rest) { display: none !important; }
+    [data-oe-at] { box-shadow: inset 3px 0 0 #e3291f !important; }`);
   sync();
   const again = async (changes) => {
     if (changes?.allowed) index = await readIndex();

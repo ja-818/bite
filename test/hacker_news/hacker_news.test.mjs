@@ -305,10 +305,10 @@ describe("Hacker News", { concurrency: 4 }, () => {
     const b = await hn(t, { pages: { [missing]: MISSING } });
     await b.visit(ITEM);
     await b.clickIcon();
-    await b.page.waitForFunction(() => document.documentElement.dataset.biteDrawn === "off");
+    await b.page.waitForFunction(() => document.documentElement.dataset.oeDrawn === "off");
     assert.ok(await shown(b));
     await b.clickIcon();
-    await b.page.waitForFunction(() => document.documentElement.dataset.biteDrawn === "on");
+    await b.page.waitForFunction(() => document.documentElement.dataset.oeDrawn === "on");
     assert.equal(await b.ui("article").count(), 36);
     assert.equal(await b.visit(missing), "off");
     assert.ok(await shown(b));

@@ -18,7 +18,7 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
   const ids = new Map(); // The colors in a `style` attribute -> the number its elements carry.
   let soon = 0, busy = false, again = false, last = 0, rules = 0;
 
-  const isOurs = (node) => node?.dataset?.bite !== undefined || /^(bite-|edit-ui)/.test(node?.localName ?? "");
+  const isOurs = (node) => node?.dataset?.oe !== undefined || /^(oe-|edit-ui)/.test(node?.localName ?? "");
   const wanted = () => theme === "dark" || (theme === "system" && media.matches);
 
   // ---- Is it dark already?
@@ -31,7 +31,7 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
     return { light: (0.2126 * r + 0.7152 * g + 0.0722 * b) / 255, solid: a > 128 };
   };
   const isDark = () => {
-    const ours = [...document.querySelectorAll("style[data-bite]")].map((el) => el.sheet).filter(Boolean);
+    const ours = [...document.querySelectorAll("style[data-oe]")].map((el) => el.sheet).filter(Boolean);
     for (const sheet of ours) sheet.disabled = true;
     cover(false);
     const page = getComputedStyle(html), body = getComputedStyle(document.body);
@@ -89,11 +89,11 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
     for (const el of root.querySelectorAll("[style]")) {
       if (isOurs(el)) continue;
       const colors = el.getAttribute("style").replace(/url\((?:"[^"]*"|'[^']*'|[^)]*)\)/g, "url(x)").match(COLORFUL)?.join("").replace(/[{}]/g, "");
-      if (!colors) { if (el.dataset.biteS) delete el.dataset.biteS; continue; }
+      if (!colors) { if (el.dataset.oeS) delete el.dataset.oeS; continue; }
       if (!ids.has(colors)) ids.set(colors, ids.size + 1);
       const id = String(ids.get(colors));
-      if (el.dataset.biteS !== id) el.dataset.biteS = id;
-      used.add(`[data-bite-s="${id}"] { ${colors.replace(/^;/, "")} }`);
+      if (el.dataset.oeS !== id) el.dataset.oeS = id;
+      used.add(`[data-oe-s="${id}"] { ${colors.replace(/^;/, "")} }`);
     }
     return [...used].sort().join("\n");
   };
@@ -104,7 +104,7 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
     if (painted.has(root)) return painted.get(root);
     const make = () => {
       const el = document.createElement("style");
-      el.dataset.bite = "dark";
+      el.dataset.oe = "dark";
       el.media = "screen";
       return el;
     };
@@ -135,7 +135,7 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
   const clear = () => {
     for (const { main, inline } of painted.values()) { main.remove(); inline.remove(); }
     painted.clear();
-    for (const el of document.querySelectorAll("[data-bite-s]")) delete el.dataset.biteS;
+    for (const el of document.querySelectorAll("[data-oe-s]")) delete el.dataset.oeS;
     cover(false);
   };
   const running = () => !signal.aborted && wanted();
@@ -173,7 +173,7 @@ export function start({ theme, style, call, fetchCss, cover, signal, fail }) {
     if (isOurs(target)) return false;
     if (type === "characterData") return target.parentNode?.localName === "style";
     if (type === "attributes") {
-      if (attributeName === "style") return target.dataset?.biteS !== undefined || /color|background|border|fill|stroke|outline|shadow|--/i.test(target.getAttribute("style") ?? "");
+      if (attributeName === "style") return target.dataset?.oeS !== undefined || /color|background|border|fill|stroke|outline|shadow|--/i.test(target.getAttribute("style") ?? "");
       if (attributeName in OLD) return true;
       return target === html || target === document.body || /^(style|link)$/.test(target.localName);
     }

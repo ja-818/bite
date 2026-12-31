@@ -2,7 +2,7 @@ name: Landing page
 on:
   push:
     branches: [main]
-    paths: ["site/**", "starter/edits/hacker_news/Atkinson*", ".github/workflows/site.yml"]
+    paths: ["site/**", "player/serif*", "starter/edits/hacker_news/Atkinson*", ".github/workflows/site.yml"]
   workflow_dispatch:
 permissions: { contents: read, pages: write, id-token: write }
 concurrency: { group: pages }

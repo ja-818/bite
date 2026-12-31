@@ -7,8 +7,8 @@ const BUILT = process.env.BUILT ?? new URL("../../starter/built", import.meta.ur
 export async function open(t, { pages, ...options }) {
   const b = await openAll(t, BUILT, pages, options);
   const settled = async () => {
-    await b.page.waitForFunction(() => document.documentElement.dataset.biteDrawn);
-    return b.page.evaluate(() => document.documentElement.dataset.biteDrawn);
+    await b.page.waitForFunction(() => document.documentElement.dataset.oeDrawn);
+    return b.page.evaluate(() => document.documentElement.dataset.oeDrawn);
   };
   return {
     ...b,

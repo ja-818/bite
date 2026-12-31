@@ -55,7 +55,7 @@ const askAbout = async (name, tab) => {
   if (before[`later ${name}`] === powers(edit)) return "later";
   const popup = `ask.html?${new URLSearchParams({ edit: name, tab: tab.id })}`;
   await chrome.action.setPopup({ tabId: tab.id, popup });
-  chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#d4143a" });
+  chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#e3291f" });
   chrome.action.setBadgeText({ tabId: tab.id, text: "?" });
   if (before[`asked ${name}`] === powers(edit)) return "asked";
   await chrome.storage.session.set({ [`asked ${name}`]: powers(edit) });
@@ -76,7 +76,7 @@ chrome.runtime.onMessage.addListener((what, { tab, url }, answer) => {
     chrome.action.setTitle({ tabId: tab.id, title: what.on ? `Click for the original ${site}` : `Click to turn your edits on for ${site}` });
   }
   if (what.failed) {
-    chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#d4143a" });
+    chrome.action.setBadgeBackgroundColor({ tabId: tab.id, color: "#e3291f" });
     chrome.action.setBadgeText({ tabId: tab.id, text: "!" });
     chrome.action.setTitle({ tabId: tab.id, title: `“${what.failed}” stopped: ${what.error}` });
   }
@@ -115,7 +115,7 @@ chrome.contextMenus.onClicked.addListener(async ({ menuItemId, checked }, tab) =
 });
 
 chrome.runtime.onInstalled.addListener(async ({ reason }) => {
-  if (reason === "install") { // What comes with Bite needs no asking, and isn't news.
+  if (reason === "install") { // What comes with OpenExtension needs no asking, and isn't news.
     const { edits } = await readIndex();
     const ours = edits.filter(({ name }) => ["dark", "hacker_news"].includes(name));
     const allowed = Object.fromEntries(ours.map((edit) => [edit.name, powers(edit)]));

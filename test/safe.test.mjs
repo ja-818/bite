@@ -1,4 +1,4 @@
-// What a page can't do: find out who has Bite, use its parts, or stop, press or copy anything of it.
+// What a page can't do: find out who has OpenExtension, use its parts, or stop, press or copy anything of it.
 // These run the page.js everyone gets, closed as it is.
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
@@ -18,7 +18,7 @@ const HTML = `<!doctype html><script>
 const visit = async (t, more) => {
   const b = await open(t, BUILT, { [LIST]: HTML, "https://every.example/other": HTML }, { closed: true, ...more });
   await b.page.goto(LIST);
-  await b.page.locator("li bite-button").first().waitFor({ state: "attached" });
+  await b.page.locator("li oe-button").first().waitFor({ state: "attached" });
   return b;
 };
 
@@ -26,7 +26,7 @@ test("a page can't see the extension's address or look inside its parts", async 
   const { page, clickIcon } = await visit(t, { dark: true });
   await page.waitForTimeout(500);
   await clickIcon();
-  await page.locator("bite-corner").waitFor({ state: "attached" });
+  await page.locator("oe-corner").waitFor({ state: "attached" });
   const found = await page.evaluate(() => ({
     said: [...seen, ...performance.getEntries().map((e) => e.name), document.documentElement.outerHTML].filter((s) => s.includes("chrome-extension:")),
     open: [...document.querySelectorAll("*")].filter((el) => el.shadowRoot).map((el) => el.localName),
@@ -60,12 +60,12 @@ test("a page that knows the address still can't read the list or use the engine"
 test("a page can't turn an edit off, or press its buttons", async (t) => {
   const { page } = await visit(t);
   await page.evaluate(() => {
-    for (const name of ["bite-again", "bite-again-undefined", "bite-again-null"]) dispatchEvent(new Event(name));
-    for (const el of document.querySelectorAll("bite-button")) { el.click(); el.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })); }
+    for (const name of ["oe-again", "oe-again-undefined", "oe-again-null"]) dispatchEvent(new Event(name));
+    for (const el of document.querySelectorAll("oe-button")) { el.click(); el.dispatchEvent(new MouseEvent("click", { bubbles: true, composed: true })); }
   });
   await page.waitForTimeout(400);
-  assert.ok(await page.locator("li bite-button").count());
-  assert.equal(await page.locator("bite-card").count(), 0);
+  assert.ok(await page.locator("li oe-button").count());
+  assert.equal(await page.locator("oe-card").count(), 0);
 });
 
 test("dark mode only fetches style sheets, and nothing from this computer or its network", async (t) => {

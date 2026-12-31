@@ -1,18 +1,18 @@
-/// The commands. Everything works on one folder, ~/bite, wherever you run it from.
+/// The commands. Everything works on one folder, ~/openextension, wherever you run it from.
 namespace tool
 
 priv const HELP: str = """
-    bite new NAME SITE [SELECTOR]   start an edit, such as: new only_cats example.com article
-    bite build                      check, test and build what changed; the browser swaps it by itself
-    bite list                       every edit there is
-    bite remove NAME                take one out
-    bite repo                       save the edits in a private GitHub repo of theirs, from now on
-    bite sync [--watch]             get what's new from that repo and build it; --watch keeps doing it
-    bite guide                      how to write an edit
-    bite update                     get the newest Bite
-    bite uninstall                  take Bite out; the edits stay in ~/bite
+    openextension new NAME SITE [SELECTOR]   start an edit, such as: new only_cats example.com article
+    openextension build                      check, test and build what changed; the browser swaps it by itself
+    openextension list                       every edit there is
+    openextension remove NAME                take one out
+    openextension repo                       save the edits in a private GitHub repo of theirs, from now on
+    openextension sync [--watch]             get what's new from that repo and build it; --watch keeps doing it
+    openextension guide                      how to write an edit
+    openextension update                     get the newest OpenExtension
+    openextension uninstall                  take OpenExtension out; the edits stay in ~/openextension
 
-    Your edits are in ~/bite/edits. Set BITE to use another folder.
+    Your edits are in ~/openextension/edits. Set OPENEXTENSION to use another folder.
     """
 
 /// The site's own name for its notes: `x.com` for `x.com/home`.
@@ -45,7 +45,7 @@ priv fn create(at: Places, name: str, site: str, selector: str) -> bool needs { 
         }
 
         """)?
-    say("Made $dir. Write edit.json and edit.blood, then run: bite build")
+    say("Made $dir. Write edit.json and edit.blood, then run: openextension build")
     // Two edits that change the same thing would fight, and nobody would know why.
     if read_index(at.root) is .Some(index) {
         for k in 0..index.edits.len() {
@@ -76,7 +76,7 @@ priv fn build_and_say(at: Places) -> bool needs { std.sys.Fs, std.sys.Process, s
                 let it = index.edits[k]
                 if !done.changed.contains(it.name) || it.name == "hacker_news" { continue } // Ours is on from the start.
                 if !(it.can.click.is_empty() && it.can.write.is_empty() && it.can.open.is_empty()) {
-                    say("${it.name} can press or write things, so the browser asks once before it turns on. Tell them to press \"Turn on\", in the small window under the Bite icon.")
+                    say("${it.name} can press or write things, so the browser asks once before it turns on. Tell them to press \"Turn on\", in the small window under the OpenExtension icon.")
                 }
             }
         }
@@ -94,14 +94,14 @@ priv fn build_and_save(at: Places) -> bool needs { std.sys.Fs, std.sys.Process, 
         say("""
 
             Once they've seen it work, ask them this, one time: "Want me to save your edits in a private GitHub repo of your own? You'd have a backup, and the same edits on your other computers."
-            If they say yes, run: bite repo
+            If they say yes, run: openextension repo
             """)
     }
     true
 }
 
 priv fn sync(at: Places, watch: bool) -> bool needs { std.sys.Fs, std.sys.Process, std.sys.Env, std.sys.Stdio, std.sys.Clock } fails { std.sys.IoError, std.Malformed } {
-    if !has_repo(at)? { say("There's no GitHub repo for these edits yet. Make one with: bite repo"); return false }
+    if !has_repo(at)? { say("There's no GitHub repo for these edits yet. Make one with: openextension repo"); return false }
     if !watch {
         let got = once(at)?
         if !got.fine { return false }
@@ -117,7 +117,7 @@ priv fn sync(at: Places, watch: bool) -> bool needs { std.sys.Fs, std.sys.Proces
 }
 
 priv fn list(at: Places) -> bool needs { std.sys.Fs, std.sys.Stdio } {
-    let .Some(index) = read_index(at.root) else { say("Nothing built yet. Run: bite build"); return false }
+    let .Some(index) = read_index(at.root) else { say("Nothing built yet. Run: openextension build"); return false }
     for k in 0..index.edits.len() {
         let it = index.edits[k]
         print("${it.name}  ${it.title}  (${std.text.join(it.sites, ", ")})")
@@ -139,13 +139,13 @@ priv fn take_out(at: Places, name: str) -> bool needs { std.sys.Fs, std.sys.Proc
 pub fn main() -> u8 {
     provide { std.sys.Host } {
         let args = std.os.args()
-        let home = std.sys.Env.var("BITE_HOME") ?? "."
-        let root = std.sys.Env.var("BITE") ?? "${std.sys.Env.var("HOME") ?? "."}/bite"
+        let home = std.sys.Env.var("OPENEXTENSION_HOME") ?? "."
+        let root = std.sys.Env.var("OPENEXTENSION") ?? "${std.sys.Env.var("HOME") ?? "."}/openextension"
         let at = Places { root: move root, home: move home }
         let command = if args.len() > 0u64 { args[0].clone() } else { "" }
         let done = try {
-            if !std.sys.Fs.exists("${at.root}/.bite")? && command != "help" && command != "guide" {
-                say("There's no Bite folder in ${at.root}. Install it again, or set BITE to where it is.")
+            if !std.sys.Fs.exists("${at.root}/.openextension")? && command != "help" && command != "guide" {
+                say("There's no OpenExtension folder in ${at.root}. Install it again, or set OPENEXTENSION to where it is.")
                 return 1u8
             }
             match command {
