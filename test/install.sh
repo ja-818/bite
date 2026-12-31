@@ -31,6 +31,7 @@ says() { grep -qF -- "$1" "$dir/said" || { echo "FAILED: it didn't say: $1"; tai
 silent() { ! grep -qF -- "$1" "$dir/said" || { echo "FAILED: it shouldn't say: $1"; exit 1; }; }
 is() { [ -e "$dir/$1" ] || { echo "FAILED: there's no $1"; exit 1; }; }
 gone() { [ ! -e "$dir/$1" ] || { echo "FAILED: $1 is still there"; exit 1; }; }
+ready() { for _ in $(seq 240); do ! grep -q '^Ready' "$dir/$1/.openextension/setup.log" || return 0; sleep 1; done; echo "FAILED: $1 never got ready"; tail -20 "$dir/$1/.openextension/setup.log"; exit 1; }
 openextension='"$HOME/.local/bin/openextension"'
 
 echo "== The first computer"
@@ -67,7 +68,7 @@ says "Load unpacked" laptop; says "sync --watch" laptop; is laptop/openextension
 says "in the home folder, openextension, and in it the folder built" laptop; grep -qF '[data-place="home"]' "$dir/laptop/.openextension/start.html"
 on laptop "$openextension sync"
 says "up to date" laptop
-for _ in $(seq 120); do ! grep -q '^Ready' "$dir/laptop/.openextension/setup.log" || break; sleep 1; done
+ready laptop
 is laptop/openextension/built/edits/only_blood.wasm
 sed 's/"Only Blood on X"/"Blood, and only Blood"/' "$dir/desk/openextension/edits/only_blood/edit.json" >"$dir/new" && cp "$dir/new" "$dir/desk/openextension/edits/only_blood/edit.json"
 on desk "$openextension build"
@@ -79,7 +80,7 @@ says "Blood, and only Blood" laptop
 echo "== An update, and taking it out"
 on desk "$openextension update"
 says "OpenExtension is up to date" desk; is desk/openextension/edits/only_blood/edit.blood
-for _ in $(seq 120); do ! grep -q '^Ready' "$dir/desk/.openextension/setup.log" || break; sleep 1; done
+ready desk
 on desk "$openextension list"
 says "Blood, and only Blood" desk
 on desk "$openextension uninstall"
@@ -94,4 +95,5 @@ says "up to date" old; is old/openextension/edits/only_blood/edit.blood; gone ol
 is old/bite/built/manifest.json # Where their browser still looks for it.
 on old "$openextension list"
 says "Blood, and only Blood" old
+ready old # It still writes there in the background, and all of this is deleted now.
 echo "Everything works."
