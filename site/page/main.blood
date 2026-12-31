@@ -135,7 +135,7 @@ priv fn rest(mut v: web.View<()>) {
         v.p(class: "big") { v => v.text("These changes run where you're logged in, so they're written in a language that can hold them to what you allowed.") }
         v.el("dl") { v =>
             for (what, why) in [
-                ("It can't go online.", "What it reads on the page stays in your browser."),
+                ("It can't go online.", "What it reads on the page stays in your browser, unless you let it open an address."),
                 ("It asks first.", "If it wants to press, fill in or open something for you, it has to say what, and you turn it on."),
                 ("If it breaks, the page comes back.", "You see the original again, and get a note to hand to your AI."),
                 ("One click, and it's off.", "Click the icon and the site is as it was. Click again and your changes are back."),
